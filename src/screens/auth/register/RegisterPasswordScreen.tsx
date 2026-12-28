@@ -15,7 +15,7 @@ import {
 import { KlotLogo } from '../../../components/KlotLogo'
 import { EyeIcon, EyeOffIcon, Input, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
-import { abandonRegistration } from '../../../lib/registration'
+import { leaveRegistration } from '../../../lib/registration'
 import { supabase } from '../../../lib/supabase'
 import type { AuthScreenProps } from '../../../navigation/types'
 
@@ -69,7 +69,7 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
   const handleBack = () => {
     // Em um cadastro retomado esta é a primeira tela
     if (navigation.canGoBack()) navigation.goBack()
-    else abandonRegistration()
+    else leaveRegistration()
   }
 
   const handleNext = async () => {
