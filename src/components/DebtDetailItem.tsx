@@ -8,7 +8,10 @@ export interface DebtDetail {
   id: string
   title: string
   category: string
+  /** Quanto ainda falta desta dívida. */
   amount: number
+  /** Valor original, quando parte já foi paga ou compensada. */
+  originalAmount?: number
   personName: string
   avatarUrl: string | null
   groupId: string | null
@@ -27,7 +30,11 @@ export function DebtDetailItem({ item, onPress }: Props) {
   const amountStr = `R$ ${item.amount.toFixed(2).replace('.', ',')}`
   const isOwe = item.direction === 'owe'
   const amountColor = isOwe ? Colors.status.debt : Colors.status.credit
-  const subtitle = isOwe ? `Pago por ${firstName}` : `${firstName} te deve`
+  const isPartial = item.originalAmount !== undefined && item.amount < item.originalAmount
+  const subtitle =
+    item.category === 'pagamento'
+      ? isOwe ? `${firstName} te pagou a mais` : `${firstName} recebeu a mais`
+      : isOwe ? `Pago por ${firstName}` : `${firstName} te deve`
   const dateStr = new Date(item.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
 
   return (
@@ -51,6 +58,11 @@ export function DebtDetailItem({ item, onPress }: Props) {
         <Text variant="caption" color={Colors.neutral.secondary} numberOfLines={1}>
           {subtitle}
         </Text>
+        {isPartial && (
+          <Text variant="caption" color={Colors.neutral.secondary} numberOfLines={1}>
+            {`Restante de R$ ${item.originalAmount!.toFixed(2).replace('.', ',')}`}
+          </Text>
+        )}
         {item.groupName && (
           <View style={styles.groupBadge}>
             <Text style={styles.groupBadgeText} numberOfLines={1}>

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -15,17 +14,27 @@ import Svg, { Path } from 'react-native-svg'
 
 import { DebtDetailItem, type DebtDetail } from '../../../components/DebtDetailItem'
 import { GroupItem, type GroupData } from '../../../components/GroupItem'
+import { LoadError } from '../../../components/LoadError'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { PersonIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
+import { fetchFriendBalance } from '../../../lib/friendBalance'
 import type { AppStackParamList } from '../../../navigation/types'
+import { PAYMENT_CATEGORY, toDebtDetails } from '../../../utils/friendBalance'
 
 type Props = NativeStackScreenProps<AppStackParamList, 'FriendProfile'>
 
 interface FriendExtra {
   username: string
-  pixKey: string | null
+}
+
+interface PaymentRow {
+  id: string
+  amount: number
+  date: string
+  title: string
 }
 
 
@@ -124,11 +133,11 @@ export function FriendProfileScreen({ navigation, route }: Props) {
   const firstName = name.split(' ')[0]
 
   const [extra, setExtra] = useState<FriendExtra | null>(null)
-  const [theyOweMe, setTheyOweMe] = useState(0)
-  const [iOweThem, setIOweThem] = useState(0)
+  // null até o saldo carregar: uma falha não pode aparecer como "quites"
+  const [net, setNet] = useState<number | null>(null)
   const [debts, setDebts] = useState<DebtDetail[]>([])
   const [groups, setGroups] = useState<GroupData[]>([])
-  const [payments, setPayments] = useState<{ id: string; amount: number; date: string; title: string }[]>([])
+  const [payments, setPayments] = useState<PaymentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'dividas' | 'grupos' | 'pagamentos'>('dividas')
 
@@ -138,26 +147,14 @@ export function FriendProfileScreen({ navigation, route }: Props) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const [profileRes, theyOweRes, iOweRes, myGroupsRes, friendGroupsRes] = await Promise.all([
+      const [profileRes, balance, myGroupsRes, friendGroupsRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('username, pix_key')
+          .select('username')
           .eq('id', friendId)
           .single(),
 
-        supabase
-          .from('expense_splits')
-          .select('id, amount, expenses!inner(id, title, category, date, payer_id, group_id)')
-          .eq('user_id', friendId)
-          .eq('paid', false)
-          .eq('expenses.payer_id', user.id),
-
-        supabase
-          .from('expense_splits')
-          .select('id, amount, expenses!inner(id, title, category, date, payer_id, group_id)')
-          .eq('user_id', user.id)
-          .eq('paid', false)
-          .eq('expenses.payer_id', friendId),
+        fetchFriendBalance(user.id, friendId),
 
         supabase
           .from('group_members')
@@ -171,13 +168,10 @@ export function FriendProfileScreen({ navigation, route }: Props) {
       ])
 
       if (profileRes.data) {
-        setExtra({ username: profileRes.data.username, pixKey: profileRes.data.pix_key ?? null })
+        setExtra({ username: profileRes.data.username })
       }
 
-      const theyOweMeTotal = (theyOweRes.data ?? []).reduce((s, r) => s + Number(r.amount), 0)
-      const iOweThemTotal = (iOweRes.data ?? []).reduce((s, r) => s + Number(r.amount), 0)
-      setTheyOweMe(theyOweMeTotal)
-      setIOweThem(iOweThemTotal)
+      setNet(balance.net)
 
       const myGroupIds = new Set((myGroupsRes.data ?? []).map((r: any) => r.group_id))
       const common: GroupData[] = (friendGroupsRes.data ?? [])
@@ -190,52 +184,35 @@ export function FriendProfileScreen({ navigation, route }: Props) {
         }))
       setGroups(common)
 
-      const creditItems: DebtDetail[] = (theyOweRes.data ?? [])
-        .filter((r: any) => r.expenses?.category !== 'pagamento')
-        .map((r: any) => ({
-          id: r.id,
-          title: r.expenses.title,
-          category: r.expenses.category ?? 'outro',
-          amount: Number(r.amount),
-          personName: name,
-          avatarUrl: avatarUrl ?? null,
-          groupId: r.expenses.group_id ?? null,
-          groupName: null,
-          direction: 'credit' as const,
-          date: r.expenses.date,
-        }))
+      setDebts(toDebtDetails(balance, { id: friendId, name, avatarUrl: avatarUrl ?? null }))
 
-      const oweItems: DebtDetail[] = (iOweRes.data ?? []).map((r: any) => ({
+      const paymentsBetween = (payerId: string, receiverId: string) =>
+        supabase
+          .from('expense_splits')
+          .select('id, amount, expenses!inner(date, category, payer_id)')
+          .eq('user_id', receiverId)
+          .eq('expenses.payer_id', payerId)
+          .eq('expenses.category', PAYMENT_CATEGORY)
+
+      const [sentRes, receivedRes] = await Promise.all([
+        paymentsBetween(user.id, friendId),
+        paymentsBetween(friendId, user.id),
+      ])
+
+      const toPayment = (title: string) => (r: any): PaymentRow => ({
         id: r.id,
-        title: r.expenses.title,
-        category: r.expenses.category ?? 'outro',
         amount: Number(r.amount),
-        personName: name,
-        avatarUrl: avatarUrl ?? null,
-        groupId: r.expenses.group_id ?? null,
-        groupName: null,
-        direction: 'owe' as const,
         date: r.expenses.date,
-      }))
-
-      setDebts([...creditItems, ...oweItems])
-
-      const { data: paymentsData } = await supabase
-        .from('expense_splits')
-        .select('id, amount, expenses!inner(title, date, category, payer_id)')
-        .eq('user_id', friendId)
-        .eq('expenses.payer_id', user.id)
-        .eq('expenses.category', 'pagamento')
-        .order('expenses(date)', { ascending: false })
-
+        title,
+      })
       setPayments(
-        (paymentsData ?? []).map((r: any) => ({
-          id: r.id,
-          amount: Number(r.amount),
-          date: r.expenses.date,
-          title: r.expenses.title,
-        }))
+        [
+          ...(sentRes.data ?? []).map(toPayment('Você pagou')),
+          ...(receivedRes.data ?? []).map(toPayment(`${firstName} te pagou`)),
+        ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       )
+    } catch (error) {
+      console.error('[friend] erro ao carregar perfil:', error)
     } finally {
       if (showSpinner) setLoading(false)
     }
@@ -254,7 +231,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
   }, [navigation, load])
 
   const handleRemoveFriend = () => {
-    Alert.alert(
+    showAlert(
       'Remover amigo',
       `Tem certeza que quer remover ${firstName} da sua lista de amigos?`,
       [
@@ -323,7 +300,9 @@ export function FriendProfileScreen({ navigation, route }: Props) {
               </View>
 
               {(() => {
-                const net = theyOweMe - iOweThem
+                if (net === null) {
+                  return <LoadError message="Não foi possível carregar o saldo." onRetry={() => load(true)} />
+                }
                 const absStr = `R$ ${Math.abs(net).toFixed(2).replace('.', ',')}`
                 const color = net > 0 ? Colors.status.credit : net < 0 ? Colors.status.debt : Colors.neutral.secondary
                 const label = net > 0 ? `${firstName} te deve` : net < 0 ? 'Você deve' : 'Vocês estão quites'

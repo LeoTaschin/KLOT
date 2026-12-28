@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -13,13 +12,13 @@ import { useFocusEffect } from '@react-navigation/native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Svg, { Path } from 'react-native-svg'
 import * as ImagePicker from 'expo-image-picker'
-import * as FileSystem from 'expo-file-system/legacy'
-import { decode } from 'base64-arraybuffer'
 
 import { ProfilePictureSelector } from '../../../components/ProfilePictureSelector'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { ChevronRightIcon, PersonIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
+import { uploadAvatar } from '../../../lib/avatar'
 import { supabase } from '../../../lib/supabase'
 import type { AppStackParamList } from '../../../navigation/types'
 
@@ -80,33 +79,16 @@ export function EditProfileScreen({ navigation }: Props) {
   async function uploadPhoto(uri: string) {
     setUploadingPhoto(true)
     try {
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: 'base64' as FileSystem.EncodingType,
-      })
-      const arrayBuffer = decode(base64)
-      const ext = uri.split('.').pop()?.split('?')[0] ?? 'jpg'
-      const path = `${userId}/avatar.${ext}`
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(path, arrayBuffer, { contentType: `image/${ext}`, upsert: true })
-
-      if (uploadError) throw uploadError
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(path)
-
-      const urlWithBust = `${publicUrl}?t=${Date.now()}`
+      const url = await uploadAvatar(userId, uri)
 
       await supabase
         .from('profiles')
-        .update({ avatar_url: urlWithBust })
+        .update({ avatar_url: url })
         .eq('id', userId)
 
-      setAvatarUrl(urlWithBust)
+      setAvatarUrl(url)
     } catch (e: any) {
-      Alert.alert('Erro ao enviar foto', e.message)
+      showAlert('Erro ao enviar foto', e.message)
     } finally {
       setUploadingPhoto(false)
     }
@@ -115,7 +97,7 @@ export function EditProfileScreen({ navigation }: Props) {
   async function handlePickGallery() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
     if (status !== 'granted') {
-      Alert.alert('Permissão necessária', 'Precisamos de acesso à galeria para alterar sua foto.')
+      showAlert('Permissão necessária', 'Precisamos de acesso à galeria para alterar sua foto.')
       return
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -130,7 +112,7 @@ export function EditProfileScreen({ navigation }: Props) {
   async function handlePickCamera() {
     const { status } = await ImagePicker.requestCameraPermissionsAsync()
     if (status !== 'granted') {
-      Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para tirar uma foto.')
+      showAlert('Permissão necessária', 'Precisamos de acesso à câmera para tirar uma foto.')
       return
     }
     const result = await ImagePicker.launchCameraAsync({

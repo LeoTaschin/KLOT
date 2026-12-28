@@ -17,6 +17,7 @@ import { KlotLogo } from '../../../components/KlotLogo'
 import { CheckCircleIcon, Input, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { supabase } from '../../../lib/supabase'
+import { useAuthStore } from '../../../store/useAuthStore'
 import { useRegisterStore } from '../../../store/useRegisterStore'
 import type { AuthScreenProps } from '../../../navigation/types'
 
@@ -54,6 +55,7 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
   const { t } = useTranslation()
   const { bottom: bottomInset } = useSafeAreaInsets()
   const { setName, setEmail, setBirthdate } = useRegisterStore()
+  const resetWelcome = useAuthStore((state) => state.resetWelcome)
 
   const [name, setNameLocal] = useState('')
   const [email, setEmailLocal] = useState('')
@@ -103,6 +105,12 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
   const allValid = isNameValid && isEmailValid && bdValidation.valid
 
   // ── Handlers ─────────────────────────────────────────────────────
+
+  const handleBack = () => {
+    // Vindo direto da tela de boas-vindas, esta é a primeira tela
+    if (navigation.canGoBack()) navigation.goBack()
+    else resetWelcome()
+  }
 
   const handleNext = async () => {
     setNameError(null)
@@ -169,7 +177,7 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
     <SafeAreaView style={styles.safe}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={12}>
+        <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={12}>
           <Text variant="h2" color={Colors.neutral.primary}>‹</Text>
         </TouchableOpacity>
         <KlotLogo size={40} />

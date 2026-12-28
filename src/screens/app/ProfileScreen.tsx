@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -12,6 +12,8 @@ import { SettingsItem } from '../../components/profile/SettingsItem'
 import { SettingsSection } from '../../components/profile/SettingsSection'
 import { PixIcon, Text } from '../../components/ui'
 import { Colors, Spacing } from '../../constants/theme'
+import { showAlert } from '../../lib/alert'
+import { fetchPixKey } from '../../lib/profile'
 import { supabase } from '../../lib/supabase'
 import type { AppStackParamList } from '../../navigation/types'
 
@@ -22,7 +24,8 @@ import type { AppStackParamList } from '../../navigation/types'
 interface Profile {
   name: string
   username: string
-  pix_key: string | null
+  /** undefined quando não foi possível carregar */
+  pix_key: string | null | undefined
   avatar_url: string | null
 }
 
@@ -84,20 +87,22 @@ export function ProfileScreen() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data } = await supabase
-        .from('profiles')
-        .select('name, username, pix_key, avatar_url')
-        .eq('id', user.id)
-        .single()
+      const [{ data }, pixKey] = await Promise.all([
+        supabase.from('profiles').select('name, username, avatar_url').eq('id', user.id).single(),
+        fetchPixKey(user.id).catch((error) => {
+          console.error('[profile] erro ao carregar chave PIX:', error)
+          return undefined
+        }),
+      ])
 
-      setProfile(data)
+      setProfile(data && { ...data, pix_key: pixKey })
       setLoading(false)
     }
     load()
   }, [])
 
   const handleLogout = () => {
-    Alert.alert('Sair', 'Tem certeza que quer sair da conta?', [
+    showAlert('Sair', 'Tem certeza que quer sair da conta?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: () => supabase.auth.signOut() },
     ])
@@ -141,14 +146,14 @@ export function ProfileScreen() {
               icon={<PixIcon size={18} color={Colors.brand.primary} />}
               iconBg={Colors.brand.xlight}
               label="Chave PIX"
-              value={profile.pix_key ?? 'Não cadastrada'}
+              value={profile.pix_key === undefined ? '' : (profile.pix_key ?? 'Não cadastrada')}
               onPress={() => navigation.navigate('PixSettings')}
             />
             <SettingsItem
               icon={<LockIcon size={18} color={Colors.neutral.secondary} />}
               iconBg={Colors.neutral.border}
               label="Alterar senha"
-              onPress={() => Alert.alert('Em breve')}
+              onPress={() => showAlert('Em breve')}
             />
           </SettingsSection>
 
@@ -204,7 +209,7 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: 100, // espaço para a barra inferior flutuante
     gap: Spacing.lg,
   },
 })

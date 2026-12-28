@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react'
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,6 +16,7 @@ import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { notifyUser } from '../../../lib/notifications'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import type { DebtStackParamList } from '../../../navigation/types'
 
@@ -116,11 +116,11 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Atenção', 'Dê um nome para essa despesa.')
+      showAlert('Atenção', 'Dê um nome para essa despesa.')
       return
     }
     if (selectedIds.size === 0) {
-      Alert.alert('Atenção', 'Selecione ao menos um membro.')
+      showAlert('Atenção', 'Selecione ao menos um membro.')
       return
     }
 
@@ -167,7 +167,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
         )
       )
 
-      Alert.alert(
+      showAlert(
         'Dívida registrada!',
         `Dividido entre ${selectedIds.size} pessoa(s) — ${formatBRL(perPerson)} cada.`,
         [
@@ -178,7 +178,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
         ]
       )
     } catch (err: any) {
-      Alert.alert('Erro', err?.message ?? 'Não foi possível salvar a dívida.')
+      showAlert('Erro', err?.message ?? 'Não foi possível salvar a dívida.')
     } finally {
       setSaving(false)
     }

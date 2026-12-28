@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
-  Clipboard,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -16,6 +14,9 @@ import QRCode from 'react-native-qrcode-svg'
 import { ScreenTransition } from '../../components/ScreenTransition'
 import { Text } from '../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { showAlert } from '../../lib/alert'
+import { copyText } from '../../lib/clipboard'
+import { fetchPixKey } from '../../lib/profile'
 import { supabase } from '../../lib/supabase'
 import { generatePixPayload } from '../../utils/pixPayload'
 import type { AppStackParamList } from '../../navigation/types'
@@ -64,21 +65,23 @@ export function ReceivePixScreen({ navigation, route }: Props) {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data } = await supabase
-        .from('profiles')
-        .select('name, pix_key')
-        .eq('id', user.id)
-        .single()
-      setProfile(data)
+      const [{ data }, pixKey] = await Promise.all([
+        supabase.from('profiles').select('name').eq('id', user.id).single(),
+        fetchPixKey(user.id),
+      ])
+      setProfile(data && { ...data, pix_key: pixKey })
       setLoading(false)
     }
-    load()
+    load().catch((error) => {
+      console.error('[pix] erro ao carregar chave:', error)
+      showAlert('Erro', 'Não foi possível carregar sua chave PIX. Tente novamente.')
+      navigation.goBack()
+    })
   }, [])
 
-  function handleCopy() {
-    if (!profile?.pix_key) return
-    Clipboard.setString(profile.pix_key)
-    Alert.alert('Copiado!', 'Chave PIX copiada para a área de transferência.')
+  async function handleCopy() {
+    if (!profile?.pix_key || !(await copyText(profile.pix_key))) return
+    showAlert('Copiado!', 'Chave PIX copiada para a área de transferência.')
   }
 
   function handleNoKey() {

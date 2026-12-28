@@ -12,7 +12,7 @@ import {
 import Svg, { Path } from 'react-native-svg'
 
 import { Text } from '../ui'
-import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { Colors, Radius, Shadows, SheetWidth, Spacing } from '../../constants/theme'
 
 interface Props {
   visible: boolean
@@ -182,6 +182,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    ...SheetWidth,
     height: SHEET_HEIGHT,
     backgroundColor: Colors.neutral.white,
     borderTopLeftRadius: Radius.xl,

@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +16,7 @@ import { ScreenTransition } from '../../../components/ScreenTransition'
 import { PersonIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { notifyUser } from '../../../lib/notifications'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import type { DebtStackParamList } from '../../../navigation/types'
 
@@ -71,7 +71,7 @@ export function DebtReviewIndividualScreen({ navigation, route }: Props) {
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Atenção', 'Dê um nome para essa despesa.')
+      showAlert('Atenção', 'Dê um nome para essa despesa.')
       return
     }
 
@@ -111,11 +111,11 @@ export function DebtReviewIndividualScreen({ navigation, route }: Props) {
         `Você deve ${formatBRL(amount)} — "${title.trim()}"`,
       )
 
-      Alert.alert('Dívida registrada!', `${friendName} agora te deve ${formatBRL(amount)}.`, [
+      showAlert('Dívida registrada!', `${friendName} agora te deve ${formatBRL(amount)}.`, [
         { text: 'OK', onPress: () => navigation.getParent()?.goBack() },
       ])
     } catch (err: any) {
-      Alert.alert('Erro', err?.message ?? 'Não foi possível salvar a dívida.')
+      showAlert('Erro', err?.message ?? 'Não foi possível salvar a dívida.')
     } finally {
       setSaving(false)
     }

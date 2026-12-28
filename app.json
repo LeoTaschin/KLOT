@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "klot-temp",
-    "slug": "klot-temp",
+    "slug": "klot",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -24,6 +24,8 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "bundler": "metro",
+      "output": "single",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
@@ -49,7 +51,7 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "68fef33a-0f7d-4d72-bbb2-72d57d2522c7"
+        "projectId": "171c3c55-36bd-4008-a470-4d854137c301"
       }
     },
     "owner": "leotaschin"

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Clipboard,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -15,6 +14,9 @@ import QRCode from 'react-native-qrcode-svg'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
+import { copyText } from '../../../lib/clipboard'
+import { fetchPixKey } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
 import type { ChargeStackParamList } from '../../../navigation/types'
@@ -80,53 +82,42 @@ export function ChargeQRCodeScreen({ navigation, route }: Props) {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data } = await supabase
-        .from('profiles')
-        .select('name, pix_key')
-        .eq('id', user.id)
-        .single()
-      setPixKey(data?.pix_key ?? null)
+      const [{ data }, myPixKey] = await Promise.all([
+        supabase.from('profiles').select('name').eq('id', user.id).single(),
+        fetchPixKey(user.id),
+      ])
+      setPixKey(myPixKey)
       setUserName(data?.name ?? '')
       setLoading(false)
     }
-    load()
+    load().catch((error) => {
+      console.error('[charge] erro ao carregar chave PIX:', error)
+      showAlert('Erro', 'Não foi possível carregar sua chave PIX. Tente novamente.')
+      navigation.goBack()
+    })
   }, [])
 
-  function handleCopy() {
-    if (!pixPayload) return
-    Clipboard.setString(pixPayload)
+  async function handleCopy() {
+    if (!pixPayload || !(await copyText(pixPayload))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 3000)
   }
 
   async function handleConfirmReceived() {
     setConfirming(true)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setConfirming(false); return }
+    // O registro fica em nome do amigo, o que só o banco pode fazer
+    const { error } = await supabase.rpc('confirm_payment_received', {
+      p_payer_id: friendId,
+      p_amount: amount,
+    })
+    setConfirming(false)
 
-    const { data: expense } = await supabase
-      .from('expenses')
-      .insert({
-        payer_id: friendId,
-        title: `Pagamento de ${firstName}`,
-        category: 'pagamento',
-        amount,
-        date: new Date().toISOString().split('T')[0],
-        group_id: null,
-      })
-      .select('id')
-      .single()
-
-    if (expense) {
-      await supabase.from('expense_splits').insert({
-        expense_id: expense.id,
-        user_id: user.id,
-        amount,
-        paid: false,
-      })
+    if (error) {
+      console.error('[charge] erro ao confirmar recebimento:', error)
+      showAlert('Não foi possível confirmar', 'Confira o saldo com seu amigo antes de tentar de novo, para não registrar duas vezes.')
+      return
     }
 
-    setConfirming(false)
     setConfirmed(true)
     setTimeout(() => navigation.getParent()?.goBack(), 1400)
   }

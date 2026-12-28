@@ -47,6 +47,7 @@ export type AppStackParamList = {
     title: string
     category: string
     amount: number
+    originalAmount?: number
     personName: string
     avatarUrl: string | null
     groupId: string | null

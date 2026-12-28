@@ -118,6 +118,17 @@ export function DebtDetailScreen({ navigation, route }: Props) {
           {/* ── Detalhes ── */}
           <View style={styles.detailsCard}>
 
+            {item.originalAmount !== undefined && item.amount < item.originalAmount && (
+              <>
+                <DetailRow label="Valor original">
+                  <Text variant="label" color={Colors.neutral.primary} weight="500">
+                    {`R$ ${item.originalAmount.toFixed(2).replace('.', ',')}`}
+                  </Text>
+                </DetailRow>
+                <View style={styles.divider} />
+              </>
+            )}
+
             <DetailRow label="Categoria">
               <View style={[styles.categoryChip, { backgroundColor: amountBg }]}>
                 <Icon size={13} color={amountColor} />

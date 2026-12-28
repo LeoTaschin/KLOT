@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -17,6 +16,7 @@ import { Input } from '../../../../components/ui/Input'
 import { Text } from '../../../../components/ui'
 import { ScreenTransition } from '../../../../components/ScreenTransition'
 import { Colors, Radius, Shadows, Spacing } from '../../../../constants/theme'
+import { showAlert } from '../../../../lib/alert'
 import { supabase } from '../../../../lib/supabase'
 import type { AppStackParamList } from '../../../../navigation/types'
 
@@ -78,7 +78,7 @@ export function ChangeNameScreen({ navigation }: Props) {
     setSaving(false)
 
     if (dbError) {
-      Alert.alert('Erro ao salvar', dbError.message)
+      showAlert('Erro ao salvar', dbError.message)
       return
     }
 

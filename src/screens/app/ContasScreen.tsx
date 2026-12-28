@@ -10,11 +10,14 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 
 import { DebtDetailItem, type DebtDetail } from '../../components/DebtDetailItem'
+import { LoadError } from '../../components/LoadError'
 import { ScreenTransition } from '../../components/ScreenTransition'
 import { Text } from '../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { fetchAllBalances } from '../../lib/friendBalance'
 import { supabase } from '../../lib/supabase'
 import type { TabScreenProps } from '../../navigation/types'
+import { toDebtDetails } from '../../utils/friendBalance'
 
 // ═══════════════════════════════════════════════════════════════════
 // TIPOS
@@ -74,99 +77,54 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
   const [oweItems, setOweItems] = useState<DebtDetail[]>([])
   const [creditItems, setCreditItems] = useState<DebtDetail[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+
+  const fetchDebts = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      const balances = await fetchAllBalances(user.id)
+      const personIds = Array.from(balances.keys())
+      const groupIds = Array.from(new Set(
+        Array.from(balances.values())
+          .flatMap((b) => [...b.toPay.debts, ...b.toCharge.debts])
+          .map((d) => d.groupId)
+          .filter((id): id is string => id !== null)
+      ))
+
+      const [profilesRes, groupsRes] = await Promise.all([
+        personIds.length > 0
+          ? supabase.from('profiles').select('id, name, avatar_url').in('id', personIds)
+          : null,
+        groupIds.length > 0
+          ? supabase.from('groups').select('id, name').in('id', groupIds)
+          : null,
+      ])
+      const profiles = new Map((profilesRes?.data ?? []).map((p: any) => [p.id, p]))
+      const groupNames = Object.fromEntries((groupsRes?.data ?? []).map((g: any) => [g.id, g.name]))
+
+      const items = personIds.flatMap((id) => toDebtDetails(
+        balances.get(id)!,
+        { id, name: profiles.get(id)?.name ?? '', avatarUrl: profiles.get(id)?.avatar_url ?? null },
+        groupNames
+      ))
+      setOweItems(items.filter((item) => item.direction === 'owe'))
+      setCreditItems(items.filter((item) => item.direction === 'credit'))
+    } catch (err) {
+      console.error('ContasScreen fetchDebts error:', err)
+      setLoadError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useFocusEffect(
     useCallback(() => {
-      async function fetchDebts() {
-        setLoading(true)
-        try {
-          const { data: { user } } = await supabase.auth.getUser()
-          if (!user) return
-
-          const [oweRes, creditRes] = await Promise.all([
-            supabase
-              .from('expense_splits')
-              .select('id, amount, expenses!inner(id, title, category, date, payer_id, group_id)')
-              .eq('user_id', user.id)
-              .eq('paid', false),
-
-            supabase
-              .from('expense_splits')
-              .select('id, amount, user_id, expenses!inner(id, title, category, date, group_id)')
-              .eq('paid', false)
-              .eq('expenses.payer_id', user.id)
-              .neq('user_id', user.id)
-              .neq('expenses.category', 'pagamento'),
-          ])
-
-          const oweRaw: any[] = (oweRes.data ?? []).filter((r: any) => r.expenses?.payer_id !== user.id)
-          const creditRaw: any[] = creditRes.data ?? []
-
-          const payerIdSet = new Set<string>(oweRaw.map((r: any) => r.expenses?.payer_id).filter(Boolean))
-          const debtorIdSet = new Set<string>(creditRaw.map((r: any) => r.user_id).filter(Boolean))
-          const allProfileIds = Array.from(new Set([...payerIdSet, ...debtorIdSet]))
-
-          let profileNameMap: Record<string, string> = {}
-          let profileAvatarMap: Record<string, string | null> = {}
-          if (allProfileIds.length > 0) {
-            const { data: profilesData } = await supabase
-              .from('profiles')
-              .select('id, name, avatar_url')
-              .in('id', allProfileIds)
-            profileNameMap = Object.fromEntries((profilesData ?? []).map((p: any) => [p.id, p.name]))
-            profileAvatarMap = Object.fromEntries((profilesData ?? []).map((p: any) => [p.id, p.avatar_url ?? null]))
-          }
-
-          const groupIdSet = new Set<string>()
-          for (const r of [...oweRaw, ...creditRaw]) {
-            if (r.expenses?.group_id) groupIdSet.add(r.expenses.group_id)
-          }
-          let groupNameMap: Record<string, string> = {}
-          if (groupIdSet.size > 0) {
-            const { data: groupsData } = await supabase
-              .from('groups')
-              .select('id, name')
-              .in('id', Array.from(groupIdSet))
-            groupNameMap = Object.fromEntries((groupsData ?? []).map((g: any) => [g.id, g.name]))
-          }
-
-          setOweItems(
-            oweRaw.map((r: any) => ({
-              id: r.id,
-              title: r.expenses.title,
-              category: r.expenses.category ?? 'outro',
-              amount: Number(r.amount),
-              personName: profileNameMap[r.expenses.payer_id] ?? '',
-              avatarUrl: profileAvatarMap[r.expenses.payer_id] ?? null,
-              groupId: r.expenses.group_id ?? null,
-              groupName: r.expenses.group_id ? (groupNameMap[r.expenses.group_id] ?? null) : null,
-              direction: 'owe' as const,
-              date: r.expenses.date,
-            }))
-          )
-
-          setCreditItems(
-            creditRaw.map((r: any) => ({
-              id: r.id,
-              title: r.expenses.title,
-              category: r.expenses.category ?? 'outro',
-              amount: Number(r.amount),
-              personName: profileNameMap[r.user_id] ?? '',
-              avatarUrl: profileAvatarMap[r.user_id] ?? null,
-              groupId: r.expenses.group_id ?? null,
-              groupName: r.expenses.group_id ? (groupNameMap[r.expenses.group_id] ?? null) : null,
-              direction: 'credit' as const,
-              date: r.expenses.date,
-            }))
-          )
-        } catch (err) {
-          console.error('ContasScreen fetchDebts error:', err)
-        } finally {
-          setLoading(false)
-        }
-      }
       fetchDebts()
-    }, [])
+    }, [fetchDebts])
   )
 
   const chips = useMemo<Chip[]>(() => {
@@ -185,6 +143,9 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
     return base
   }, [direction, oweItems, creditItems])
 
+  // Um grupo quitado some dos filtros; sem isso a lista ficaria vazia
+  const activeChip = chips.some((chip) => chip.id === selectedChip) ? selectedChip : 'all'
+
   const handleDirectionChange = (dir: Direction) => {
     setDirection(dir)
     setSelectedChip('all')
@@ -199,15 +160,15 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
   const sections = useMemo<Section[]>(() => {
     const items = direction === 'owe' ? oweItems : creditItems
     const filtered = items.filter((item) => {
-      if (selectedChip === 'all') return true
-      if (selectedChip === 'individual') return !item.groupId
-      return item.groupId === selectedChip
+      if (activeChip === 'all') return true
+      if (activeChip === 'individual') return !item.groupId
+      return item.groupId === activeChip
     })
     const sorted = [...filtered].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
     )
     return groupByPeriod(sorted)
-  }, [direction, oweItems, creditItems, selectedChip])
+  }, [direction, oweItems, creditItems, activeChip])
 
   const handlePress = (item: DebtDetail) => {
     navigation.navigate('DebtDetail', item)
@@ -279,14 +240,14 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
               {chips.map((chip) => (
                 <TouchableOpacity
                   key={chip.id}
-                  style={[styles.chip, selectedChip === chip.id && styles.chipActive]}
+                  style={[styles.chip, activeChip === chip.id && styles.chipActive]}
                   onPress={() => setSelectedChip(chip.id)}
                   activeOpacity={0.7}
                 >
                   <Text
                     variant="caption"
-                    color={selectedChip === chip.id ? Colors.brand.primary : Colors.neutral.secondary}
-                    weight={selectedChip === chip.id ? '600' : '400'}
+                    color={activeChip === chip.id ? Colors.brand.primary : Colors.neutral.secondary}
+                    weight={activeChip === chip.id ? '600' : '400'}
                   >
                     {chip.label}
                   </Text>
@@ -294,8 +255,13 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
               ))}
             </View>
 
+            {/* Sem o saldo, uma lista vazia pareceria "sem dívidas" */}
+            {loadError && (
+              <LoadError message="Não foi possível carregar suas contas." onRetry={fetchDebts} />
+            )}
+
             {/* Seções por período */}
-            {sections.map((section) => (
+            {!loadError && sections.map((section) => (
               <View key={section.title} style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Text variant="caption" color={Colors.neutral.secondary} weight="600">
@@ -314,7 +280,7 @@ export function ContasScreen({ navigation }: TabScreenProps<'Contas'>) {
             ))}
 
             {/* Estado vazio */}
-            {!loading && sections.length === 0 && (
+            {!loading && !loadError && sections.length === 0 && (
               <View style={styles.empty}>
                 <Text variant="body" color={Colors.neutral.placeholder}>
                   {direction === 'owe' ? 'Nenhuma dívida pendente' : 'Ninguém te deve nada'}
@@ -398,7 +364,7 @@ const styles = StyleSheet.create({
   // Lista
   listContent: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: 100, // espaço para a barra inferior flutuante
     gap: Spacing.md,
   },
 

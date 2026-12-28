@@ -7,10 +7,13 @@ import { BalanceCard, type BalanceData } from '../../components/BalanceCard'
 import { ScreenTransition } from '../../components/ScreenTransition'
 import { ExpensesShortcut, type ExpenseCategory, type ExpenseItem } from '../../components/ExpensesShortcut'
 import { FriendShortcut, type FriendItem } from '../../components/FriendShortcut'
+import { LoadError } from '../../components/LoadError'
 import { KlotLogo } from '../../components/KlotLogo'
 import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { fetchAllBalances } from '../../lib/friendBalance'
 import { supabase } from '../../lib/supabase'
 import type { TabScreenProps } from '../../navigation/types'
+import { sumBalances } from '../../utils/friendBalance'
 
 function formatExpenseDate(dateStr: string): string {
   const date = new Date(dateStr)
@@ -29,91 +32,87 @@ function formatExpenseDate(dateStr: string): string {
 
 export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
   const [balance, setBalance] = useState<BalanceData>({ theyOweMe: 0, iOweThem: 0 })
+  const [balanceError, setBalanceError] = useState(false)
   const [friends, setFriends] = useState<FriendItem[]>([])
   const [expenses, setExpenses] = useState<ExpenseItem[]>([])
 
-  useFocusEffect(useCallback(() => {
-    async function loadAll() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+  const loadAll = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
 
-      const [iOweRes, theyOweRes, expensesRes, friendsReqRes, friendsAddRes] =
-        await Promise.all([
+    const [balances, expensesRes, friendsReqRes, friendsAddRes] =
+      await Promise.all([
 
-          supabase
-            .from('expense_splits')
-            .select('amount')
-            .eq('user_id', user.id)
-            .eq('paid', false),
+        // Falha no saldo não impede de mostrar amigos e despesas
+        fetchAllBalances(user.id).catch((error) => {
+          console.error('[home] erro ao carregar saldo:', error)
+          return null
+        }),
 
-          supabase
-            .from('expense_splits')
-            .select('amount, expenses!inner(payer_id)')
-            .eq('expenses.payer_id', user.id)
-            .neq('user_id', user.id)
-            .eq('paid', false),
+        supabase
+          .from('expenses')
+          .select('id, title, category, amount, date, payer_id')
+          .eq('payer_id', user.id)
+          .neq('category', 'pagamento')
+          .order('date', { ascending: false })
+          .limit(4),
 
-          supabase
-            .from('expenses')
-            .select('id, title, category, amount, date, payer_id')
-            .eq('payer_id', user.id)
-            .neq('category', 'pagamento')
-            .order('date', { ascending: false })
-            .limit(4),
+        supabase
+          .from('friendships')
+          .select('id, profiles!addressee_id(id, name, avatar_url)')
+          .eq('requester_id', user.id)
+          .eq('status', 'accepted')
+          .limit(3),
 
-          supabase
-            .from('friendships')
-            .select('id, profiles!addressee_id(id, name, avatar_url)')
-            .eq('requester_id', user.id)
-            .eq('status', 'accepted')
-            .limit(3),
+        supabase
+          .from('friendships')
+          .select('id, profiles!requester_id(id, name, avatar_url)')
+          .eq('addressee_id', user.id)
+          .eq('status', 'accepted')
+          .limit(3),
+      ])
 
-          supabase
-            .from('friendships')
-            .select('id, profiles!requester_id(id, name, avatar_url)')
-            .eq('addressee_id', user.id)
-            .eq('status', 'accepted')
-            .limit(3),
-        ])
-
-      // ── Balanço ──
-      const iOweThem = (iOweRes.data ?? []).reduce((sum, r) => sum + Number(r.amount), 0)
-      const theyOweMe = (theyOweRes.data ?? []).reduce((sum, r) => sum + Number(r.amount), 0)
-      setBalance({ theyOweMe, iOweThem })
-
-      // ── Despesas ──
-      const mappedExpenses: ExpenseItem[] = (expensesRes.data ?? []).map((e) => ({
-        id: e.id,
-        title: e.title,
-        category: e.category as ExpenseCategory,
-        amount: Number(e.amount),
-        date: formatExpenseDate(e.date),
-        isCredit: false,
-      }))
-      setExpenses(mappedExpenses)
-
-      // ── Amigos ──
-      const seen = new Set<string>()
-      const allFriends: FriendItem[] = []
-      for (const f of [
-        ...(friendsReqRes.data ?? []).map((f: any) => ({ profileId: f.profiles?.id, name: f.profiles?.name, avatarUrl: f.profiles?.avatar_url })),
-        ...(friendsAddRes.data ?? []).map((f: any) => ({ profileId: f.profiles?.id, name: f.profiles?.name, avatarUrl: f.profiles?.avatar_url })),
-      ]) {
-        if (!f.profileId || seen.has(f.profileId)) continue
-        seen.add(f.profileId)
-        allFriends.push({
-          id: f.profileId,
-          name: f.name ?? 'Amigo',
-          avatarUrl: f.avatarUrl ?? null,
-          statusParts: [{ text: 'Amigo' }],
-        })
-        if (allFriends.length === 3) break
-      }
-      setFriends(allFriends)
+    // ── Balanço ──
+    setBalanceError(balances === null)
+    if (balances) {
+      const { toCharge, toPay } = sumBalances(balances.values())
+      setBalance({ theyOweMe: toCharge, iOweThem: toPay })
     }
 
+    // ── Despesas ──
+    const mappedExpenses: ExpenseItem[] = (expensesRes.data ?? []).map((e) => ({
+      id: e.id,
+      title: e.title,
+      category: e.category as ExpenseCategory,
+      amount: Number(e.amount),
+      date: formatExpenseDate(e.date),
+      isCredit: false,
+    }))
+    setExpenses(mappedExpenses)
+
+    // ── Amigos ──
+    const seen = new Set<string>()
+    const allFriends: FriendItem[] = []
+    for (const f of [
+      ...(friendsReqRes.data ?? []).map((f: any) => ({ profileId: f.profiles?.id, name: f.profiles?.name, avatarUrl: f.profiles?.avatar_url })),
+      ...(friendsAddRes.data ?? []).map((f: any) => ({ profileId: f.profiles?.id, name: f.profiles?.name, avatarUrl: f.profiles?.avatar_url })),
+    ]) {
+      if (!f.profileId || seen.has(f.profileId)) continue
+      seen.add(f.profileId)
+      allFriends.push({
+        id: f.profileId,
+        name: f.name ?? 'Amigo',
+        avatarUrl: f.avatarUrl ?? null,
+        statusParts: [{ text: 'Amigo' }],
+      })
+      if (allFriends.length === 3) break
+    }
+    setFriends(allFriends)
+  }, [])
+
+  useFocusEffect(useCallback(() => {
     loadAll()
-  }, []))
+  }, [loadAll]))
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -129,7 +128,11 @@ export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
 
         {/* ── Balanço + Atalhos ── */}
         <View style={styles.balanceContainer}>
-          <BalanceCard data={balance} />
+          {balanceError ? (
+            <LoadError message="Não foi possível carregar o saldo." onRetry={loadAll} />
+          ) : (
+            <BalanceCard data={balance} />
+          )}
           {/* <HomeShortcuts /> */}
         </View>
 

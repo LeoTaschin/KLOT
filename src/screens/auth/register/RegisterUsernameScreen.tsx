@@ -13,12 +13,12 @@ import {
   View,
 } from 'react-native'
 
-import * as FileSystem from 'expo-file-system/legacy'
-import { decode } from 'base64-arraybuffer'
-
 import { KlotLogo } from '../../../components/KlotLogo'
 import { CheckCircleIcon, ErrorCircleIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
+import { uploadAvatar } from '../../../lib/avatar'
+import { saveNewProfile } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useRegisterStore } from '../../../store/useRegisterStore'
@@ -137,41 +137,22 @@ export function RegisterUsernameScreen({ navigation }: AuthScreenProps<'Register
       let avatarUrl: string | null = null
       if (photoUri && userId) {
         try {
-          const base64 = await FileSystem.readAsStringAsync(photoUri, {
-            encoding: 'base64' as FileSystem.EncodingType,
-          })
-          const arrayBuffer = decode(base64)
-          const ext = photoUri.split('.').pop()?.split('?')[0] ?? 'jpg'
-          const path = `${userId}/avatar.${ext}`
-
-          const { error: uploadError } = await supabase.storage
-            .from('avatars')
-            .upload(path, arrayBuffer, { contentType: `image/${ext}`, upsert: true })
-
-          if (!uploadError) {
-            const { data: { publicUrl } } = supabase.storage
-              .from('avatars')
-              .getPublicUrl(path)
-            avatarUrl = publicUrl
-            console.log('[Upload] sucesso! url:', publicUrl)
-          } else {
-            console.error('[Upload] erro:', JSON.stringify(uploadError))
-          }
+          avatarUrl = await uploadAvatar(userId, photoUri)
         } catch (uploadErr) {
           console.error('[Upload] exception:', String(uploadErr))
           // Continua sem foto — não bloqueia o cadastro
+          showAlert('Foto não enviada', 'Sua conta será criada sem foto. Você pode adicioná-la depois em Perfil.')
         }
       }
 
-      const { error: profileError } = await supabase.from('profiles').upsert({
-        id: userId,
+      await saveNewProfile({
+        id: userId!,
         email,
         name,
         username: username.toLowerCase(),
         date_of_birth: isoDate,
         avatar_url: avatarUrl,
       })
-      if (profileError) throw profileError
 
       // Cadastro concluído — libera o onAuthStateChange e loga
       setInRegistrationFlow(false)

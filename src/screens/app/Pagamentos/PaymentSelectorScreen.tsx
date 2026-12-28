@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -10,9 +10,12 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Svg, { Path } from 'react-native-svg'
 
+import { LoadError } from '../../../components/LoadError'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { fetchFriendBalance } from '../../../lib/friendBalance'
+import { fetchPixKey } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import type { PaymentStackParamList } from '../../../navigation/types'
 
@@ -82,33 +85,37 @@ export function PaymentSelectModeScreen({ navigation, route }: Props) {
   const firstName = friendName.split(' ')[0]
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [totalAll, setTotalAll] = useState(0)
   const [allSplitIds, setAllSplitIds] = useState<string[]>([])
   const [pixKey, setPixKey] = useState<string | null>(null)
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
+    try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const [splitsRes, pixRes] = await Promise.all([
-        supabase
-          .from('expense_splits')
-          .select('id, amount, expenses!inner(payer_id)')
-          .eq('user_id', user.id)
-          .eq('paid', false)
-          .eq('expenses.payer_id', friendId),
-        supabase.from('profiles').select('pix_key').eq('id', friendId).single(),
+      const [balance, friendPixKey] = await Promise.all([
+        fetchFriendBalance(user.id, friendId),
+        fetchPixKey(friendId),
       ])
 
-      const splits = splitsRes.data ?? []
-      setTotalAll(splits.reduce((s: number, r: any) => s + Number(r.amount), 0))
-      setAllSplitIds(splits.map((r: any) => r.id))
-      setPixKey(pixRes.data?.pix_key ?? null)
+      setTotalAll(balance.toPay.total)
+      setAllSplitIds(balance.toPay.debts.map((d) => d.id))
+      setPixKey(friendPixKey)
+    } catch (error) {
+      console.error('[payment] erro ao carregar saldo:', error)
+      setLoadError(true)
+    } finally {
       setLoading(false)
     }
-    load()
   }, [friendId])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   const fmtBRL = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -131,6 +138,8 @@ export function PaymentSelectModeScreen({ navigation, route }: Props) {
 
         {loading ? (
           <ActivityIndicator color={Colors.brand.primary} style={{ marginTop: Spacing.xl }} />
+        ) : loadError ? (
+          <LoadError message="Não foi possível carregar o saldo." onRetry={load} />
         ) : (
           <>
             {/* ── Centro: destinatário + valor ── */}
