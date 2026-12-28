@@ -10,6 +10,7 @@ import { AnimatedSplash } from './src/components/AnimatedSplash'
 import { linking } from './src/navigation/linking'
 import { RootNavigator } from './src/navigation/RootNavigator'
 import { AlertHost } from './src/lib/alert'
+import { resumeRecovery } from './src/lib/recovery'
 import { resumeRegistration } from './src/lib/registration'
 import { supabase } from './src/lib/supabase'
 import { useAuthStore } from './src/store/useAuthStore'
@@ -35,7 +36,9 @@ export default function App() {
         // Restaura sessão ativa do Supabase
         const { data: { session } } = await supabase.auth.getSession()
         await useRegisterStore.persist.rehydrate()
-        if (session && !(await resumeRegistration(session))) {
+        if (!session) {
+          await resumeRecovery()
+        } else if (!(await resumeRegistration(session))) {
           login(session.access_token)
         }
 

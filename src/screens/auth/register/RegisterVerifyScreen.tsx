@@ -16,8 +16,11 @@ import {
 import { KlotLogo } from '../../../components/KlotLogo'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { sendRecoveryCode, verifyRecoveryCode } from '../../../lib/recovery'
 import { supabase } from '../../../lib/supabase'
+import { useRecoveryStore } from '../../../store/useRecoveryStore'
 import { useRegisterStore } from '../../../store/useRegisterStore'
+import { recoveryErrorKey, RESEND_SECONDS, secondsUntilResend } from '../../../utils/recovery'
 import type { AuthScreenProps } from '../../../navigation/types'
 
 // Tamanho do código enviado pelo Supabase (8 por padrão no flow de signup)
@@ -27,15 +30,25 @@ const CODE_LENGTH = 8
 // COMPONENTE
 // ═══════════════════════════════════════════════════════════════════
 
-export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVerify'>) {
+/** Etapa do código no cadastro e, na rota RecoverVerify, na recuperação de senha. */
+export function RegisterVerifyScreen({
+  navigation,
+  route,
+}: AuthScreenProps<'RegisterVerify' | 'RecoverVerify'>) {
   const { t } = useTranslation()
   const { bottom: bottomInset } = useSafeAreaInsets()
-  const { email, setSession, setInRegistrationFlow } = useRegisterStore()
+  const register = useRegisterStore()
+  const { setSession, setInRegistrationFlow } = register
+  const recovery = useRecoveryStore()
+  const isRecovery = route.name === 'RecoverVerify'
+  const email = isRecovery ? recovery.email : register.email
 
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [countdown, setCountdown] = useState(60)
+  const [countdown, setCountdown] = useState(() =>
+    isRecovery ? secondsUntilResend(recovery.requestedAt, Date.now()) : RESEND_SECONDS,
+  )
   const [canResend, setCanResend] = useState(false)
 
   const hiddenInputRef = useRef<React.ComponentRef<typeof TextInput>>(null)
@@ -51,6 +64,19 @@ export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVe
     const timer = setTimeout(() => setCountdown((c) => c - 1), 1000)
     return () => clearTimeout(timer)
   }, [countdown])
+
+  // ── Recuperação de senha ─────────────────────────────────────────
+
+  useEffect(() => {
+    if (!isRecovery) return
+    // O "avançar" do navegador pode trazer de volta uma recuperação já encerrada
+    if (useRecoveryStore.getState().step !== 'code') navigation.replace('ForgotPassword')
+
+    // Ao sair da tela, recarregar o app não deve mais trazer a pessoa para cá
+    return () => {
+      if (useRecoveryStore.getState().step === 'code') useRecoveryStore.setState({ step: null })
+    }
+  }, [])
 
   // ── Animação de teclado ──────────────────────────────────────────
 
@@ -82,10 +108,29 @@ export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVe
 
   // ── Handlers ─────────────────────────────────────────────────────
 
+  const handleBack = () => {
+    // Ao retomar a recuperação esta é a primeira tela
+    if (navigation.canGoBack()) navigation.goBack()
+    else navigation.replace('ForgotPassword')
+  }
+
+  const handleVerifyRecovery = async (codeToVerify: string) => {
+    try {
+      // replace: o código já foi usado, então não faz sentido voltar para esta tela
+      if (await verifyRecoveryCode(codeToVerify)) navigation.replace('RecoverPassword')
+    } catch (e) {
+      setError(t(`auth.forgotPassword.${recoveryErrorKey(e)}`))
+      setCode('')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleVerify = async (codeToVerify: string) => {
-    if (codeToVerify.length !== CODE_LENGTH) return
+    if (codeToVerify.length !== CODE_LENGTH || loading) return
     setLoading(true)
     setError(null)
+    if (isRecovery) return handleVerifyRecovery(codeToVerify)
 
     try {
       // Bloqueia o onAuthStateChange de fazer login automático
@@ -133,9 +178,20 @@ export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVe
   const handleResend = async () => {
     if (!canResend) return
     setCanResend(false)
-    setCountdown(60)
+    setCountdown(RESEND_SECONDS)
     setCode('')
     setError(null)
+    if (isRecovery) {
+      try {
+        await sendRecoveryCode(email)
+      } catch (e) {
+        const key = recoveryErrorKey(e)
+        setError(t(`auth.forgotPassword.${key}`))
+        // Nada foi enviado: só faz esperar se o limite de envios foi atingido
+        if (key !== 'errorRateLimit') setCountdown(0)
+      }
+      return
+    }
     await supabase.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false },
@@ -150,7 +206,7 @@ export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVe
     <SafeAreaView style={styles.safe}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={12}>
+        <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={12}>
           <Text variant="h2" color={Colors.neutral.primary}>‹</Text>
         </TouchableOpacity>
         <KlotLogo size={40} />
@@ -164,7 +220,7 @@ export function RegisterVerifyScreen({ navigation }: AuthScreenProps<'RegisterVe
         </Text>
 
         <Text variant="body" color={Colors.neutral.secondary} style={styles.subtitle}>
-          {t('auth.register.verify.subtitle')}
+          {t(isRecovery ? 'auth.forgotPassword.codeSubtitle' : 'auth.register.verify.subtitle')}
         </Text>
         <Text variant="body" color={Colors.neutral.primary} weight="600" style={styles.emailText}>
           {email}

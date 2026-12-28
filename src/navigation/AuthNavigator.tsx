@@ -29,6 +29,10 @@ export function AuthNavigator() {
       <Stack.Screen name="RegisterPhoto" component={RegisterPhotoScreen} />
       <Stack.Screen name="RegisterUsername" component={RegisterUsernameScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      {/* Mesmas telas do cadastro, com o comportamento definido pela rota */}
+      <Stack.Screen name="CompleteProfile" component={RegisterInfoScreen} />
+      <Stack.Screen name="RecoverVerify" component={RegisterVerifyScreen} />
+      <Stack.Screen name="RecoverPassword" component={RegisterPasswordScreen} />
     </Stack.Navigator>
   )
 }

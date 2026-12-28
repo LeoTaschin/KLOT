@@ -15,17 +15,25 @@ import {
 import { KlotLogo } from '../../../components/KlotLogo'
 import { EyeIcon, EyeOffIcon, Input, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { discardRecovery, saveRecoveredPassword } from '../../../lib/recovery'
 import { leaveRegistration } from '../../../lib/registration'
 import { supabase } from '../../../lib/supabase'
+import { useRecoveryStore } from '../../../store/useRecoveryStore'
+import { recoveryErrorKey } from '../../../utils/recovery'
 import type { AuthScreenProps } from '../../../navigation/types'
 
 // ═══════════════════════════════════════════════════════════════════
 // COMPONENTE
 // ═══════════════════════════════════════════════════════════════════
 
-export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'RegisterPassword'>) {
+/** Etapa da senha no cadastro e, na rota RecoverPassword, na recuperação de senha. */
+export function RegisterPasswordScreen({
+  navigation,
+  route,
+}: AuthScreenProps<'RegisterPassword' | 'RecoverPassword'>) {
   const { t } = useTranslation()
   const { bottom: bottomInset } = useSafeAreaInsets()
+  const isRecovery = route.name === 'RecoverPassword'
 
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -33,6 +41,24 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
   const [error, setError] = useState<string | null>(null)
 
   const footerBottom = useRef(new Animated.Value(0)).current
+
+  // ── Recuperação de senha ─────────────────────────────────────────
+
+  const isMounted = useRef(true)
+  const isSaving = useRef(false)
+
+  useEffect(() => {
+    isMounted.current = true
+    if (!isRecovery) return
+    // O "avançar" do navegador pode trazer de volta uma recuperação já encerrada
+    if (useRecoveryStore.getState().step !== 'password') navigation.replace('ForgotPassword')
+
+    // Sair sem salvar encerra a sessão criada pelo código
+    return () => {
+      isMounted.current = false
+      if (!isSaving.current && useRecoveryStore.getState().step === 'password') discardRecovery()
+    }
+  }, [])
 
   // ── Animação de teclado ──────────────────────────────────────────
 
@@ -67,12 +93,29 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
   const isPasswordValid = password.length >= 8
 
   const handleBack = () => {
-    // Em um cadastro retomado esta é a primeira tela
+    // Ao retomar o cadastro ou a recuperação esta é a primeira tela
     if (navigation.canGoBack()) navigation.goBack()
+    else if (isRecovery) navigation.replace('ForgotPassword')
     else leaveRegistration()
   }
 
+  const handleSaveRecovery = async () => {
+    isSaving.current = true
+    try {
+      const nextRoute = await saveRecoveredPassword(password)
+      // Sem próxima etapa, o login já trocou para as telas do app
+      if (nextRoute) navigation.reset({ index: 0, routes: [{ name: nextRoute }] })
+    } catch (e) {
+      setError(t(`auth.forgotPassword.${recoveryErrorKey(e)}`))
+      if (!isMounted.current) discardRecovery()
+    } finally {
+      isSaving.current = false
+      setLoading(false)
+    }
+  }
+
   const handleNext = async () => {
+    if (loading) return
     if (!isPasswordValid) {
       setError(t('auth.register.password.errorTooShort'))
       return
@@ -80,6 +123,7 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
 
     setLoading(true)
     setError(null)
+    if (isRecovery) return handleSaveRecovery()
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password })
       // Ao retomar o cadastro a senha pode já ter sido salva: segue em frente
@@ -110,7 +154,7 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
       {/* ── Conteúdo ── */}
       <View style={styles.content}>
         <Text variant="h1" color={Colors.neutral.primary} style={styles.title}>
-          {t('auth.register.password.title')}
+          {t(isRecovery ? 'auth.forgotPassword.passwordTitle' : 'auth.register.password.title')}
         </Text>
 
         <Text variant="body" color={Colors.neutral.secondary} style={styles.subtitle}>
@@ -144,7 +188,7 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
           activeOpacity={0.8}
         >
           <Text variant="label" color={Colors.neutral.white} weight="600">
-            {loading ? t('common.loading') : t('auth.register.password.next')}
+            {loading ? t('common.loading') : t(isRecovery ? 'auth.forgotPassword.save' : 'auth.register.password.next')}
           </Text>
         </TouchableOpacity>
       </Animated.View>

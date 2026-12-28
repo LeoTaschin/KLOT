@@ -11,7 +11,11 @@ export type AuthStackParamList = {
   RegisterPassword: undefined
   RegisterPhoto: undefined
   RegisterUsername: undefined
-  ForgotPassword: undefined
+  // Completa o cadastro de quem recuperou a senha com o perfil provisório
+  CompleteProfile: undefined
+  ForgotPassword: { email?: string } | undefined
+  RecoverVerify: undefined
+  RecoverPassword: undefined
 }
 
 // ─── Tab Navigator ────────────────────────────────────────────────────────────

@@ -14,6 +14,9 @@ interface RegisterState {
   sessionToken: string | null
   userId: string | null
 
+  // E-mail de quem recuperou a senha e pode ter ficado com o cadastro incompleto
+  recoveredEmail: string
+
   // Impede o auto-login do onAuthStateChange enquanto o cadastro não terminou
   isInRegistrationFlow: boolean
 
@@ -23,6 +26,7 @@ interface RegisterState {
   setPhotoUri: (uri: string | null) => void
   setUsername: (username: string) => void
   setSession: (token: string, userId: string) => void
+  setRecoveredEmail: (email: string) => void
   setInRegistrationFlow: (value: boolean) => void
   reset: () => void
 }
@@ -35,6 +39,7 @@ const initial = {
   username: '',
   sessionToken: null,
   userId: null,
+  recoveredEmail: '',
   isInRegistrationFlow: false,
 }
 
@@ -46,6 +51,7 @@ export const useRegisterStore = create<RegisterState>()(persist((set) => ({
   setPhotoUri: (photoUri) => set({ photoUri }),
   setUsername: (username) => set({ username }),
   setSession: (sessionToken, userId) => set({ sessionToken, userId }),
+  setRecoveredEmail: (recoveredEmail) => set({ recoveredEmail }),
   setInRegistrationFlow: (isInRegistrationFlow) => set({ isInRegistrationFlow }),
   reset: () => set(initial),
 }), {
@@ -53,5 +59,5 @@ export const useRegisterStore = create<RegisterState>()(persist((set) => ({
   storage: createJSONStorage(() => AsyncStorage),
   // Só o necessário para retomar o cadastro se o app for recarregado.
   // A senha nunca passa por aqui.
-  partialize: ({ name, email, birthdate }) => ({ name, email, birthdate }),
+  partialize: ({ name, email, birthdate, recoveredEmail }) => ({ name, email, birthdate, recoveredEmail }),
 }))

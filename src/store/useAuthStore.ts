@@ -2,7 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
-type AuthRoute = 'Login' | 'RegisterInfo' | 'RegisterPassword'
+type AuthRoute =
+  | 'Login'
+  | 'RegisterInfo'
+  | 'RegisterPassword'
+  | 'RegisterPhoto'
+  | 'CompleteProfile'
+  | 'RecoverVerify'
+  | 'RecoverPassword'
 
 interface AuthState {
   // ─── Estado persistido ────────────────────────────────────────────

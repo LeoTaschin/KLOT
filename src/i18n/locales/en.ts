@@ -25,6 +25,7 @@ export default {
     register: {
       info: {
         title: 'Create your account',
+        completeTitle: 'Complete your account',
         name: 'Name',
         email: 'Email',
         birthdate: 'Date of birth',
@@ -75,8 +76,19 @@ export default {
     },
     forgotPassword: {
       title: 'Reset password',
+      subtitle: 'We will send you a code so you can set a new password.',
       email: 'Email',
-      submit: 'Send instructions',
+      submit: 'Send code',
+      codeSubtitle: 'Enter the code to set a new password',
+      passwordTitle: 'Create a new password',
+      save: 'Save and sign in',
+      errorInvalidEmail: 'Invalid email.',
+      errorEmailNotFound: 'No account found with this email.',
+      errorRateLimit: 'Too many attempts. Wait a moment and try again.',
+      errorInvalidCode: 'Invalid or expired code. Check the digits or request a new one.',
+      errorSessionExpired: 'Time to change the password ran out. Go back and request a new code.',
+      errorWeakPassword: 'This password is too weak. Choose another one.',
+      errorGeneric: 'Could not finish. Check your connection and try again.',
     },
   },
   common: {

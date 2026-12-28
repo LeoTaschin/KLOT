@@ -134,7 +134,7 @@ export function RegisterUsernameScreen({ navigation }: AuthScreenProps<'Register
       const isoDate = `${year}-${month}-${day}`
 
       // Upload da foto para o Supabase Storage (se escolheu uma)
-      let avatarUrl: string | null = null
+      let avatarUrl: string | undefined
       if (photoUri && userId) {
         try {
           avatarUrl = await uploadAvatar(userId, photoUri)
