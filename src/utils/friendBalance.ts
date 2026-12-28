@@ -5,6 +5,8 @@
 // não são marcadas como pagas, então o valor devido só existe no saldo líquido:
 // (tudo que o amigo me deve) - (tudo que devo ao amigo), pagamentos inclusos.
 
+import type { DebtDetail } from '../components/DebtDetailItem'
+
 export const PAYMENT_CATEGORY = 'pagamento'
 
 /** Split em aberto, como retornado por `expense_splits` com `expenses!inner`. */
@@ -15,13 +17,21 @@ export interface OpenSplit {
     title: string
     category: string | null
     date: string
+    group_id?: string | null
   }
+}
+
+/** Split em aberto com a outra pessoa envolvida, seja quem deve ou quem pagou. */
+export interface PersonSplit extends OpenSplit {
+  personId: string
 }
 
 /** Parte de uma dívida que ainda falta quitar. */
 export interface OutstandingDebt {
   id: string
   title: string
+  category: string | null
+  groupId: string | null
   date: string
   /** Quanto ainda falta desta dívida. */
   amount: number
@@ -36,6 +46,8 @@ export interface OutstandingSide {
   debts: OutstandingDebt[]
   /** Parte do saldo que vem de pagamento a mais, e não de uma dívida. */
   overpaid: number
+  /** Data do último pagamento, quando há `overpaid`. */
+  overpaidDate?: string
   /** Se pagamentos ou dívidas no sentido oposto reduziram as dívidas. */
   hasDiscount: boolean
 }
@@ -73,6 +85,8 @@ function outstandingSide(splits: OpenSplit[], netCents: number): OutstandingSide
       outstanding.push({
         id: debt.id,
         title: debt.expenses.title,
+        category: debt.expenses.category,
+        groupId: debt.expenses.group_id ?? null,
         date: debt.expenses.date,
         amount: (original - covered) / 100,
         originalAmount: original / 100,
@@ -80,10 +94,17 @@ function outstandingSide(splits: OpenSplit[], netCents: number): OutstandingSide
     }
   }
 
+  const overpaidCents = Math.max(totalCents - debtCents, 0)
+  const lastPayment = splits
+    .filter((split) => split.expenses.category === PAYMENT_CATEGORY)
+    .map((split) => split.expenses.date)
+    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0]
+
   return {
     total: totalCents / 100,
     debts: outstanding,
-    overpaid: Math.max(totalCents - debtCents, 0) / 100,
+    overpaid: overpaidCents / 100,
+    ...(overpaidCents > 0 && { overpaidDate: lastPayment }),
     hasDiscount,
   }
 }
@@ -99,6 +120,60 @@ export function computeFriendBalance(theyOwe: OpenSplit[], iOwe: OpenSplit[]): F
     toPay: outstandingSide(iOwe, -netCents),
     toCharge: outstandingSide(theyOwe, netCents),
   }
+}
+
+/** Saldo separado por pessoa: um pagamento só abate dívidas com quem pagou ou recebeu. */
+export function computeBalancesByPerson(
+  theyOwe: PersonSplit[],
+  iOwe: PersonSplit[]
+): Map<string, FriendBalance> {
+  const ids = new Set([...theyOwe, ...iOwe].map((split) => split.personId))
+  return new Map(
+    [...ids].map((id) => [
+      id,
+      computeFriendBalance(
+        theyOwe.filter((split) => split.personId === id),
+        iOwe.filter((split) => split.personId === id)
+      ),
+    ])
+  )
+}
+
+/** Linhas para as listas de dívidas. A soma delas é sempre o saldo líquido com a pessoa. */
+export function toDebtDetails(
+  balance: FriendBalance,
+  person: { id: string; name: string; avatarUrl: string | null },
+  groupNames: Record<string, string> = {}
+): DebtDetail[] {
+  const rows = (side: OutstandingSide, direction: DebtDetail['direction']): DebtDetail[] => {
+    const base = { personName: person.name, avatarUrl: person.avatarUrl, direction }
+    const items: DebtDetail[] = side.debts.map((debt) => ({
+      ...base,
+      id: debt.id,
+      title: debt.title,
+      category: debt.category ?? 'outro',
+      amount: debt.amount,
+      originalAmount: debt.originalAmount,
+      groupId: debt.groupId,
+      groupName: debt.groupId ? (groupNames[debt.groupId] ?? null) : null,
+      date: debt.date,
+    }))
+    if (side.overpaid > 0 && side.overpaidDate) {
+      items.push({
+        ...base,
+        id: `overpaid-${person.id}`,
+        title: 'Diferença a devolver',
+        category: PAYMENT_CATEGORY,
+        amount: side.overpaid,
+        groupId: null,
+        groupName: null,
+        date: side.overpaidDate,
+      })
+    }
+    return items
+  }
+
+  return [...rows(balance.toCharge, 'credit'), ...rows(balance.toPay, 'owe')]
 }
 
 /** Soma em centavos inteiros os itens selecionados. */

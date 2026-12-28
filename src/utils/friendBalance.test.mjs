@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { computeFriendBalance, sumAmounts } from './friendBalance.ts'
+import { computeBalancesByPerson, computeFriendBalance, sumAmounts, toDebtDetails } from './friendBalance.ts'
 
 // Banco falso: cada despesa gera um split em aberto de `payer` para `debtor`.
 function ledger() {
@@ -101,4 +101,48 @@ test('despesa sem categoria conta como dívida', () => {
   const db = ledger()
   db.owes('ana', 'bia', 12, '2026-12-01', null)
   assert.equal(db.balance('ana', 'bia').toPay.debts.length, 1)
+})
+
+const bia = { id: 'bia', name: 'Bia Souza', avatarUrl: null }
+
+test('lista não mostra dívida quitada nem pagamento', () => {
+  const db = ledger()
+  db.owes('ana', 'bia', 45.5)
+  db.owes('bia', 'ana', 70)
+  db.pays('bia', 'ana', 70)
+  const rows = toDebtDetails(db.balance('ana', 'bia'), bia)
+  assert.deepEqual(rows.map((r) => [r.direction, r.title, r.amount]), [['owe', 'comida', 45.5]])
+  db.pays('ana', 'bia', 45.5)
+  assert.deepEqual(toDebtDetails(db.balance('ana', 'bia'), bia), [])
+})
+
+test('lista mostra o restante, o valor original e o grupo', () => {
+  const db = ledger()
+  db.owes('ana', 'bia', 100)
+  db.pays('ana', 'bia', 40)
+  const balance = db.balance('ana', 'bia')
+  balance.toPay.debts[0].groupId = 'g1'
+  const [row] = toDebtDetails(balance, bia, { g1: 'Viagem' })
+  assert.deepEqual([row.amount, row.originalAmount, row.groupName], [60, 100, 'Viagem'])
+})
+
+test('pagamento a mais vira uma linha, com a data do último pagamento', () => {
+  const db = ledger()
+  db.owes('bia', 'ana', 50)
+  db.pays('bia', 'ana', 60, '2026-12-20')
+  db.pays('bia', 'ana', 20, '2026-12-22')
+  const [row, ...rest] = toDebtDetails(db.balance('ana', 'bia'), bia)
+  assert.equal(rest.length, 0)
+  assert.deepEqual([row.title, row.direction, row.amount, row.date], ['Diferença a devolver', 'owe', 30, '2026-12-22'])
+})
+
+test('pagamento de uma pessoa não abate dívida com outra', () => {
+  const split = (id, personId, amount, category) =>
+    ({ id, personId, amount, expenses: { title: id, category, date: '2026-12-01' } })
+  const balances = computeBalancesByPerson(
+    [split('pago', 'bia', 30, 'pagamento')],
+    [split('mercado', 'bia', 30, 'comida'), split('uber', 'caio', 20, 'transporte')]
+  )
+  assert.equal(balances.get('bia').net, 0)
+  assert.equal(balances.get('caio').toPay.total, 20)
 })

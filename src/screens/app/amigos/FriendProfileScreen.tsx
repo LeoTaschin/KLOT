@@ -22,13 +22,20 @@ import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import { fetchFriendBalance } from '../../../lib/friendBalance'
 import type { AppStackParamList } from '../../../navigation/types'
-import { PAYMENT_CATEGORY } from '../../../utils/friendBalance'
+import { PAYMENT_CATEGORY, toDebtDetails } from '../../../utils/friendBalance'
 
 type Props = NativeStackScreenProps<AppStackParamList, 'FriendProfile'>
 
 interface FriendExtra {
   username: string
   pixKey: string | null
+}
+
+interface PaymentRow {
+  id: string
+  amount: number
+  date: string
+  title: string
 }
 
 
@@ -131,7 +138,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
   const [net, setNet] = useState<number | null>(null)
   const [debts, setDebts] = useState<DebtDetail[]>([])
   const [groups, setGroups] = useState<GroupData[]>([])
-  const [payments, setPayments] = useState<{ id: string; amount: number; date: string; title: string }[]>([])
+  const [payments, setPayments] = useState<PaymentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'dividas' | 'grupos' | 'pagamentos'>('dividas')
 
@@ -178,51 +185,32 @@ export function FriendProfileScreen({ navigation, route }: Props) {
         }))
       setGroups(common)
 
-      const creditItems: DebtDetail[] = balance.theyOwe
-        .filter((r) => r.expenses.category !== PAYMENT_CATEGORY)
-        .map((r) => ({
-          id: r.id,
-          title: r.expenses.title,
-          category: r.expenses.category ?? 'outro',
-          amount: Number(r.amount),
-          personName: name,
-          avatarUrl: avatarUrl ?? null,
-          groupId: r.expenses.group_id ?? null,
-          groupName: null,
-          direction: 'credit' as const,
-          date: r.expenses.date,
-        }))
+      setDebts(toDebtDetails(balance, { id: friendId, name, avatarUrl: avatarUrl ?? null }))
 
-      const oweItems: DebtDetail[] = balance.iOwe.map((r) => ({
+      const paymentsBetween = (payerId: string, receiverId: string) =>
+        supabase
+          .from('expense_splits')
+          .select('id, amount, expenses!inner(date, category, payer_id)')
+          .eq('user_id', receiverId)
+          .eq('expenses.payer_id', payerId)
+          .eq('expenses.category', PAYMENT_CATEGORY)
+
+      const [sentRes, receivedRes] = await Promise.all([
+        paymentsBetween(user.id, friendId),
+        paymentsBetween(friendId, user.id),
+      ])
+
+      const toPayment = (title: string) => (r: any): PaymentRow => ({
         id: r.id,
-        title: r.expenses.title,
-        category: r.expenses.category ?? 'outro',
         amount: Number(r.amount),
-        personName: name,
-        avatarUrl: avatarUrl ?? null,
-        groupId: r.expenses.group_id ?? null,
-        groupName: null,
-        direction: 'owe' as const,
         date: r.expenses.date,
-      }))
-
-      setDebts([...creditItems, ...oweItems])
-
-      const { data: paymentsData } = await supabase
-        .from('expense_splits')
-        .select('id, amount, expenses!inner(title, date, category, payer_id)')
-        .eq('user_id', friendId)
-        .eq('expenses.payer_id', user.id)
-        .eq('expenses.category', 'pagamento')
-        .order('expenses(date)', { ascending: false })
-
+        title,
+      })
       setPayments(
-        (paymentsData ?? []).map((r: any) => ({
-          id: r.id,
-          amount: Number(r.amount),
-          date: r.expenses.date,
-          title: r.expenses.title,
-        }))
+        [
+          ...(sentRes.data ?? []).map(toPayment('Você pagou')),
+          ...(receivedRes.data ?? []).map(toPayment(`${firstName} te pagou`)),
+        ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       )
     } catch (error) {
       console.error('[friend] erro ao carregar perfil:', error)

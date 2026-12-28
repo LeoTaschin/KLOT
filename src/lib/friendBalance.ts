@@ -1,4 +1,9 @@
-import { computeFriendBalance, type FriendBalance, type OpenSplit } from '../utils/friendBalance'
+import {
+  computeBalancesByPerson,
+  computeFriendBalance,
+  type FriendBalance,
+  type OpenSplit,
+} from '../utils/friendBalance'
 import { supabase } from './supabase'
 
 export interface FriendSplit extends OpenSplit {
@@ -30,4 +35,31 @@ export async function fetchFriendBalance(userId: string, friendId: string): Prom
     fetchOpenSplits(userId, friendId),
   ])
   return { ...computeFriendBalance(theyOwe, iOwe), theyOwe, iOwe }
+}
+
+/** Saldo líquido com cada pessoa que tem lançamentos em aberto com o usuário. */
+export async function fetchAllBalances(userId: string): Promise<Map<string, FriendBalance>> {
+  const columns = 'id, amount, user_id, expenses!inner(id, title, category, date, payer_id, group_id)'
+  const [theyOweRes, iOweRes] = await Promise.all([
+    supabase
+      .from('expense_splits')
+      .select(columns)
+      .eq('paid', false)
+      .eq('expenses.payer_id', userId)
+      .neq('user_id', userId),
+    supabase
+      .from('expense_splits')
+      .select(columns)
+      .eq('paid', false)
+      .eq('user_id', userId)
+      .neq('expenses.payer_id', userId),
+  ])
+
+  if (theyOweRes.error) throw theyOweRes.error
+  if (iOweRes.error) throw iOweRes.error
+
+  return computeBalancesByPerson(
+    (theyOweRes.data ?? []).map((r: any) => ({ ...r, personId: r.user_id })),
+    (iOweRes.data ?? []).map((r: any) => ({ ...r, personId: r.expenses.payer_id }))
+  )
 }
