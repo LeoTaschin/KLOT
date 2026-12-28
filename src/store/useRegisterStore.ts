@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
 interface RegisterState {
   // Dados coletados durante o fluxo
@@ -36,7 +38,7 @@ const initial = {
   isInRegistrationFlow: false,
 }
 
-export const useRegisterStore = create<RegisterState>((set) => ({
+export const useRegisterStore = create<RegisterState>()(persist((set) => ({
   ...initial,
   setName: (name) => set({ name }),
   setEmail: (email) => set({ email }),
@@ -46,4 +48,10 @@ export const useRegisterStore = create<RegisterState>((set) => ({
   setSession: (sessionToken, userId) => set({ sessionToken, userId }),
   setInRegistrationFlow: (isInRegistrationFlow) => set({ isInRegistrationFlow }),
   reset: () => set(initial),
+}), {
+  name: 'klot-register',
+  storage: createJSONStorage(() => AsyncStorage),
+  // Só o necessário para retomar o cadastro se o app for recarregado.
+  // A senha nunca passa por aqui.
+  partialize: ({ name, email, birthdate }) => ({ name, email, birthdate }),
 }))

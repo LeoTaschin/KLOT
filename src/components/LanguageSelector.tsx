@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native'
 
-import { Colors, Radius, Shadows, Spacing } from '../constants/theme'
+import { Colors, Radius, Shadows, SheetWidth, Spacing } from '../constants/theme'
 import { Text } from './ui'
 
 // ═══════════════════════════════════════════════════════════════════
@@ -224,6 +224,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    ...SheetWidth,
     height: SHEET_HEIGHT,
     backgroundColor: Colors.neutral.white,
     borderTopLeftRadius: Radius.xl,

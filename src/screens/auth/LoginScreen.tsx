@@ -242,7 +242,8 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
       <Animated.View style={[styles.footerWrap, { bottom: footerBottom }]}>
         <View style={styles.footer}>
           {/* "Esqueceu a senha?" só aparece após o primeiro erro de senha */}
-          {step === 'password' && hasPasswordError ? (
+          {/* Na web fica oculto: a tela de recuperação ainda não foi implementada */}
+          {step === 'password' && hasPasswordError && Platform.OS !== 'web' ? (
             <TouchableOpacity onPress={handleForgotPassword} hitSlop={8}>
               <Text variant="label" color={Colors.neutral.secondary}>
                 {t('auth.login.forgotPassword')}

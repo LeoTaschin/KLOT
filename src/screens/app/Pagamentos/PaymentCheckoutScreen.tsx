@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   ScrollView,
-  Share,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -15,6 +14,7 @@ import { PaymentPixConfirm } from '../../../components/Alerts/PaymentPixConfirm'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { copyText } from '../../../lib/clipboard'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
 import type { PaymentStackParamList } from '../../../navigation/types'
@@ -97,8 +97,7 @@ export function PaymentPixScreen({ navigation, route }: Props) {
   }, [])
 
   async function handleCopy() {
-    if (!brCode) return
-    await Share.share({ message: brCode })
+    if (!brCode || !(await copyText(brCode))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 3000)
   }

@@ -4,6 +4,8 @@ import { Platform } from 'react-native'
 
 import { supabase } from './supabase'
 
+export { notifyUser } from './notifyUser'
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -38,20 +40,5 @@ export async function registerForPushNotifications(): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser()
   if (user) {
     await supabase.from('profiles').update({ push_token: token }).eq('id', user.id)
-  }
-}
-
-export async function notifyUser(
-  recipientId: string,
-  title: string,
-  body: string,
-  data?: Record<string, string>
-): Promise<void> {
-  try {
-    await supabase.functions.invoke('send-notification', {
-      body: { recipientId, title, body, data: data ?? {} },
-    })
-  } catch {
-    // notifications are best-effort, never block the main action
   }
 }

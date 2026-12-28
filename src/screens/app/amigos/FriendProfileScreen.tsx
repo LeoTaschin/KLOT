@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { GroupItem, type GroupData } from '../../../components/GroupItem'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { PersonIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import type { AppStackParamList } from '../../../navigation/types'
 
@@ -254,7 +254,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
   }, [navigation, load])
 
   const handleRemoveFriend = () => {
-    Alert.alert(
+    showAlert(
       'Remover amigo',
       `Tem certeza que quer remover ${firstName} da sua lista de amigos?`,
       [

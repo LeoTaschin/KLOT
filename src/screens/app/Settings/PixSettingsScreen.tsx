@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -18,6 +17,7 @@ import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Input } from '../../../components/ui/Input'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
 import type { AppStackParamList } from '../../../navigation/types'
@@ -111,12 +111,12 @@ export function PixSettingsScreen({ navigation }: Props) {
     setSaving(false)
 
     if (error) {
-      Alert.alert('Erro ao salvar', error.message)
+      showAlert('Erro ao salvar', error.message)
       return
     }
     setCurrentKey(newKey.trim())
     setNewKey('')
-    Alert.alert('Chave PIX salva', 'Sua chave PIX foi atualizada com sucesso.')
+    showAlert('Chave PIX salva', 'Sua chave PIX foi atualizada com sucesso.')
   }
 
   if (loading) {

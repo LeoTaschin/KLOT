@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Clipboard,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -15,6 +14,7 @@ import QRCode from 'react-native-qrcode-svg'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { copyText } from '../../../lib/clipboard'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
 import type { ChargeStackParamList } from '../../../navigation/types'
@@ -92,9 +92,8 @@ export function ChargeQRCodeScreen({ navigation, route }: Props) {
     load()
   }, [])
 
-  function handleCopy() {
-    if (!pixPayload) return
-    Clipboard.setString(pixPayload)
+  async function handleCopy() {
+    if (!pixPayload || !(await copyText(pixPayload))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 3000)
   }

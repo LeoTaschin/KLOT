@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -12,6 +12,7 @@ import { SettingsItem } from '../../components/profile/SettingsItem'
 import { SettingsSection } from '../../components/profile/SettingsSection'
 import { PixIcon, Text } from '../../components/ui'
 import { Colors, Spacing } from '../../constants/theme'
+import { showAlert } from '../../lib/alert'
 import { supabase } from '../../lib/supabase'
 import type { AppStackParamList } from '../../navigation/types'
 
@@ -97,7 +98,7 @@ export function ProfileScreen() {
   }, [])
 
   const handleLogout = () => {
-    Alert.alert('Sair', 'Tem certeza que quer sair da conta?', [
+    showAlert('Sair', 'Tem certeza que quer sair da conta?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: () => supabase.auth.signOut() },
     ])
@@ -148,7 +149,7 @@ export function ProfileScreen() {
               icon={<LockIcon size={18} color={Colors.neutral.secondary} />}
               iconBg={Colors.neutral.border}
               label="Alterar senha"
-              onPress={() => Alert.alert('Em breve')}
+              onPress={() => showAlert('Em breve')}
             />
           </SettingsSection>
 
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: 100, // espaço para a barra inferior flutuante
     gap: Spacing.lg,
   },
 })

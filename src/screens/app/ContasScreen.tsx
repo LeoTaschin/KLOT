@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
   // Lista
   listContent: {
     paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
+    paddingBottom: 100, // espaço para a barra inferior flutuante
     gap: Spacing.md,
   },
 

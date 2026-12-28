@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
-  Clipboard,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
@@ -16,6 +14,8 @@ import QRCode from 'react-native-qrcode-svg'
 import { ScreenTransition } from '../../components/ScreenTransition'
 import { Text } from '../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { showAlert } from '../../lib/alert'
+import { copyText } from '../../lib/clipboard'
 import { supabase } from '../../lib/supabase'
 import { generatePixPayload } from '../../utils/pixPayload'
 import type { AppStackParamList } from '../../navigation/types'
@@ -75,10 +75,9 @@ export function ReceivePixScreen({ navigation, route }: Props) {
     load()
   }, [])
 
-  function handleCopy() {
-    if (!profile?.pix_key) return
-    Clipboard.setString(profile.pix_key)
-    Alert.alert('Copiado!', 'Chave PIX copiada para a área de transferência.')
+  async function handleCopy() {
+    if (!profile?.pix_key || !(await copyText(profile.pix_key))) return
+    showAlert('Copiado!', 'Chave PIX copiada para a área de transferência.')
   }
 
   function handleNoKey() {

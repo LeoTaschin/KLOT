@@ -15,6 +15,7 @@ import {
 import { KlotLogo } from '../../../components/KlotLogo'
 import { EyeIcon, EyeOffIcon, Input, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { abandonRegistration } from '../../../lib/registration'
 import { supabase } from '../../../lib/supabase'
 import type { AuthScreenProps } from '../../../navigation/types'
 
@@ -65,6 +66,12 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
 
   const isPasswordValid = password.length >= 8
 
+  const handleBack = () => {
+    // Em um cadastro retomado esta é a primeira tela
+    if (navigation.canGoBack()) navigation.goBack()
+    else abandonRegistration()
+  }
+
   const handleNext = async () => {
     if (!isPasswordValid) {
       setError(t('auth.register.password.errorTooShort'))
@@ -75,7 +82,8 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
     setError(null)
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password })
-      if (updateError) throw updateError
+      // Ao retomar o cadastro a senha pode já ter sido salva: segue em frente
+      if (updateError && updateError.code !== 'same_password') throw updateError
       navigation.navigate('RegisterPhoto')
     } catch {
       setError(t('auth.register.password.errorGeneric'))
@@ -92,7 +100,7 @@ export function RegisterPasswordScreen({ navigation }: AuthScreenProps<'Register
     <SafeAreaView style={styles.safe}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={12}>
+        <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={12}>
           <Text variant="h2" color={Colors.neutral.primary}>‹</Text>
         </TouchableOpacity>
         <KlotLogo size={40} />

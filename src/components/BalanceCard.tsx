@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Animated,
-  Dimensions,
   Easing,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -37,8 +37,6 @@ interface SlideData {
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
-
-const CARD_WIDTH = Dimensions.get('window').width - Spacing.lg * 2
 
 function buildSlides(data: BalanceData): SlideData[] {
   const { theyOweMe, iOweThem } = data
@@ -80,9 +78,10 @@ function buildSlides(data: BalanceData): SlideData[] {
 interface SlideItemProps {
   slide: SlideData
   isActive: boolean
+  width: number
 }
 
-function SlideItem({ slide, isActive }: SlideItemProps) {
+function SlideItem({ slide, isActive, width }: SlideItemProps) {
   const animated = useRef(new Animated.Value(0)).current
   const [displayed, setDisplayed] = useState(0)
   const hasAnimated = useRef(false)
@@ -115,7 +114,7 @@ function SlideItem({ slide, isActive }: SlideItemProps) {
   const formatted = `${slide.prefix ?? ''}${formatBRL(displayed)}`
 
   return (
-    <View style={styles.slide}>
+    <View style={[styles.slide, { width }]}>
       <Text variant="caption" color={Colors.neutral.secondary} style={styles.label}>
         {slide.label}
       </Text>
@@ -138,35 +137,46 @@ function SlideItem({ slide, isActive }: SlideItemProps) {
 export function BalanceCard({ data }: BalanceCardProps) {
   const slides = buildSlides(data)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [cardWidth, setCardWidth] = useState(0)
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH)
+    if (cardWidth === 0) return
+    const index = Math.round(e.nativeEvent.contentOffset.x / cardWidth)
     if (index !== activeIndex) setActiveIndex(index)
   }
 
   return (
-    <View style={styles.wrapper}>
+    <View
+      style={styles.wrapper}
+      onLayout={(e) => setCardWidth(e.nativeEvent.layout.width)}
+    >
       {/* ── Carrossel ── */}
       <ScrollView
+        ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
         decelerationRate="fast"
-        snapToInterval={CARD_WIDTH}
+        snapToInterval={cardWidth || undefined}
         snapToAlignment="center"
       >
         {slides.map((slide, i) => (
-          <SlideItem key={i} slide={slide} isActive={i === activeIndex} />
+          <SlideItem key={i} slide={slide} isActive={i === activeIndex} width={cardWidth} />
         ))}
       </ScrollView>
 
       {/* ── Indicadores ── */}
       <View style={styles.dots}>
-        {slides.map((_, i) => (
-          <View
+        {slides.map((slide, i) => (
+          <Pressable
             key={i}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={slide.label}
+            onPress={() => scrollRef.current?.scrollTo({ x: i * cardWidth, animated: true })}
             style={[styles.dot, i === activeIndex ? styles.dotActive : styles.dotInactive]}
           />
         ))}
@@ -191,7 +201,6 @@ const styles = StyleSheet.create({
   },
 
   slide: {
-    width: CARD_WIDTH,
     paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.lg,
     alignItems: 'center',

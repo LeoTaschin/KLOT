@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react'
 import {
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -24,6 +23,7 @@ import {
   ViagemIcon,
 } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import type { GroupStackParamList } from '../../../navigation/types'
 
@@ -112,11 +112,11 @@ export function CreateGroupReviewScreen({ navigation, route }: Props) {
         )
       }
 
-      Alert.alert('Grupo criado!', `"${name}" está pronto para usar.`, [
+      showAlert('Grupo criado!', `"${name}" está pronto para usar.`, [
         { text: 'OK', onPress: () => navigation.getParent()?.goBack() },
       ])
     } catch (err: any) {
-      Alert.alert('Erro', err?.message ?? 'Não foi possível criar o grupo.')
+      showAlert('Erro', err?.message ?? 'Não foi possível criar o grupo.')
     } finally {
       setSaving(false)
     }

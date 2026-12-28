@@ -9,6 +9,8 @@
  * - Sombras
  */
 
+import { Platform, type ViewStyle } from 'react-native'
+
 // ═══════════════════════════════════════════════════════════════════
 // CORES
 // ═══════════════════════════════════════════════════════════════════
@@ -138,6 +140,15 @@ export const Shadows = {
     elevation: 8,
   },
 } as const
+
+// ═══════════════════════════════════════════════════════════════════
+// LARGURA NA WEB
+// ═══════════════════════════════════════════════════════════════════
+
+// Na web os Modal são renderizados fora da coluna do app (public/index.html),
+// então os bottom sheets precisam repetir a mesma largura.
+export const SheetWidth: ViewStyle =
+  Platform.OS === 'web' ? { maxWidth: 480, marginHorizontal: 'auto' } : {}
 
 // ═══════════════════════════════════════════════════════════════════
 // THEME CONSOLIDADO

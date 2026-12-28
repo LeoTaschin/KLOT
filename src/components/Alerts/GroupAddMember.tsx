@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Animated,
-  Dimensions,
   Easing,
   FlatList,
   Image,
@@ -11,13 +9,15 @@ import {
   Pressable,
   StyleSheet,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path, Polyline } from 'react-native-svg'
 
 import { PersonIcon, Text } from '../ui'
-import { Colors, Radius, Shadows, Spacing } from '../../constants/theme'
+import { Colors, Radius, Shadows, SheetWidth, Spacing } from '../../constants/theme'
+import { showAlert } from '../../lib/alert'
 import { supabase } from '../../lib/supabase'
 import { notifyUser } from '../../lib/notifications'
 
@@ -46,8 +46,7 @@ interface Props {
 // CONSTANTES
 // ═══════════════════════════════════════════════════════════════════
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window')
-const SHEET_HEIGHT = Math.round(SCREEN_HEIGHT * 0.78)
+const SHEET_HEIGHT_RATIO = 0.78
 
 // ═══════════════════════════════════════════════════════════════════
 // ÍCONES
@@ -81,20 +80,22 @@ export function GroupAddMember({
   onMembersAdded,
 }: Props) {
   const insets = useSafeAreaInsets()
+  const { height: windowHeight } = useWindowDimensions()
+  const sheetHeight = Math.round(windowHeight * SHEET_HEIGHT_RATIO)
 
   const [friends, setFriends] = useState<FriendOption[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current
+  const translateY = useRef(new Animated.Value(sheetHeight)).current
   const backdropOpacity = useRef(new Animated.Value(0)).current
 
   // ── Animação ────────────────────────────────────────────────────
 
   useEffect(() => {
     if (visible) {
-      translateY.setValue(SHEET_HEIGHT)
+      translateY.setValue(sheetHeight)
       backdropOpacity.setValue(0)
       Animated.parallel([
         Animated.timing(translateY, {
@@ -115,7 +116,7 @@ export function GroupAddMember({
   function close(callback?: () => void) {
     Animated.parallel([
       Animated.timing(translateY, {
-        toValue: SHEET_HEIGHT,
+        toValue: sheetHeight,
         duration: 260,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
@@ -196,7 +197,7 @@ export function GroupAddMember({
       )
 
       if (error) {
-        Alert.alert('Erro ao adicionar', error.message)
+        showAlert('Erro ao adicionar', error.message)
         return
       }
 
@@ -234,7 +235,7 @@ export function GroupAddMember({
       <Animated.View
         style={[
           styles.sheet,
-          { paddingBottom: insets.bottom + Spacing.md, transform: [{ translateY }] },
+          { height: sheetHeight, paddingBottom: insets.bottom + Spacing.md, transform: [{ translateY }] },
         ]}
       >
         <View style={styles.handle} />
@@ -345,7 +346,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: SHEET_HEIGHT,
+    ...SheetWidth,
     backgroundColor: Colors.neutral.white,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
