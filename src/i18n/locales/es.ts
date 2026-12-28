@@ -25,6 +25,7 @@ export default {
     register: {
       info: {
         title: 'Crear tu cuenta',
+        completeTitle: 'Completa tu registro',
         name: 'Nombre',
         email: 'Correo electrónico',
         birthdate: 'Fecha de nacimiento',
@@ -75,8 +76,19 @@ export default {
     },
     forgotPassword: {
       title: 'Recuperar contraseña',
+      subtitle: 'Te enviaremos un código para definir una nueva contraseña.',
       email: 'Correo electrónico',
-      submit: 'Enviar instrucciones',
+      submit: 'Enviar código',
+      codeSubtitle: 'Ingresa el código para definir una nueva contraseña',
+      passwordTitle: 'Crea una nueva contraseña',
+      save: 'Guardar y entrar',
+      errorInvalidEmail: 'Correo inválido.',
+      errorEmailNotFound: 'No hay cuenta con este correo.',
+      errorRateLimit: 'Demasiados intentos. Espera un poco e intenta de nuevo.',
+      errorInvalidCode: 'Código inválido o expirado. Revisa los números o solicita uno nuevo.',
+      errorSessionExpired: 'Se acabó el tiempo para cambiar la contraseña. Vuelve y solicita un nuevo código.',
+      errorWeakPassword: 'Esta contraseña es muy débil. Elige otra.',
+      errorGeneric: 'No se pudo completar. Revisa tu conexión e intenta de nuevo.',
     },
   },
   common: {

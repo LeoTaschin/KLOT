@@ -17,7 +17,10 @@ const config = {
         RegisterPassword: 'cadastro/senha',
         RegisterPhoto: 'cadastro/foto',
         RegisterUsername: 'cadastro/usuario',
+        CompleteProfile: 'cadastro/dados',
         ForgotPassword: 'recuperar-senha',
+        RecoverVerify: 'recuperar-senha/codigo',
+        RecoverPassword: 'recuperar-senha/nova-senha',
       },
     },
     App: {

@@ -16,6 +16,7 @@ import {
 import { KlotLogo } from '../../../components/KlotLogo'
 import { CheckCircleIcon, Input, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { leaveRegistration } from '../../../lib/registration'
 import { supabase } from '../../../lib/supabase'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useRegisterStore } from '../../../store/useRegisterStore'
@@ -51,14 +52,19 @@ function validateBirthdate(date: string): { valid: boolean; ageError: boolean } 
 // COMPONENTE
 // ═══════════════════════════════════════════════════════════════════
 
-export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo'>) {
+/** Primeira etapa do cadastro; na rota CompleteProfile, o e-mail e a senha já estão definidos. */
+export function RegisterInfoScreen({
+  navigation,
+  route,
+}: AuthScreenProps<'RegisterInfo' | 'CompleteProfile'>) {
   const { t } = useTranslation()
   const { bottom: bottomInset } = useSafeAreaInsets()
-  const { setName, setEmail, setBirthdate } = useRegisterStore()
+  const { email: confirmedEmail, setName, setEmail, setBirthdate } = useRegisterStore()
+  const isCompleting = route.name === 'CompleteProfile'
   const resetWelcome = useAuthStore((state) => state.resetWelcome)
 
   const [name, setNameLocal] = useState('')
-  const [email, setEmailLocal] = useState('')
+  const [email, setEmailLocal] = useState(isCompleting ? confirmedEmail : '')
   const [birthdate, setBirthdateLocal] = useState('')
   const [loading, setLoading] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
@@ -108,7 +114,8 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
 
   const handleBack = () => {
     // Vindo direto da tela de boas-vindas, esta é a primeira tela
-    if (navigation.canGoBack()) navigation.goBack()
+    if (isCompleting) leaveRegistration()
+    else if (navigation.canGoBack()) navigation.goBack()
     else resetWelcome()
   }
 
@@ -131,6 +138,13 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
           ? t('auth.register.info.errorBirthdateAge')
           : t('auth.register.info.errorBirthdateInvalid'),
       )
+      return
+    }
+
+    if (isCompleting) {
+      setName(name.trim())
+      setBirthdate(birthdate)
+      navigation.navigate('RegisterPhoto')
       return
     }
 
@@ -187,7 +201,7 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
       {/* ── Conteúdo ── */}
       <View style={styles.content}>
         <Text variant="h1" color={Colors.neutral.primary} style={styles.title}>
-          {t('auth.register.info.title')}
+          {t(isCompleting ? 'auth.register.info.completeTitle' : 'auth.register.info.title')}
         </Text>
 
         <Input
@@ -196,7 +210,7 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
           onChangeText={(v) => { setNameLocal(v); setNameError(null) }}
           autoCapitalize="words"
           returnKeyType="next"
-          onSubmitEditing={() => emailRef.current?.focus()}
+          onSubmitEditing={() => (isCompleting ? birthdateRef : emailRef).current?.focus()}
           error={nameError}
           rightElement={isNameValid ? <CheckCircleIcon size={18} /> : null}
         />
@@ -206,6 +220,7 @@ export function RegisterInfoScreen({ navigation }: AuthScreenProps<'RegisterInfo
           label={t('auth.register.info.email')}
           value={email}
           onChangeText={(v) => { setEmailLocal(v); setEmailError(null) }}
+          editable={!isCompleting}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}

@@ -16,7 +16,7 @@ interface NewProfile {
   name: string
   username: string
   date_of_birth: string
-  avatar_url: string | null
+  avatar_url?: string // omitido quando não há foto nova, para não apagar a que já existe
 }
 
 /**

@@ -12,6 +12,7 @@ import { ProfilePictureSelector } from '../../../components/ProfilePictureSelect
 import { KlotLogo } from '../../../components/KlotLogo'
 import { PersonIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { leaveRegistration } from '../../../lib/registration'
 import { useRegisterStore } from '../../../store/useRegisterStore'
 import type { AuthScreenProps } from '../../../navigation/types'
 
@@ -68,6 +69,12 @@ export function RegisterPhotoScreen({ navigation }: AuthScreenProps<'RegisterPho
     }
   }
 
+  const handleBack = () => {
+    // Em um cadastro retomado esta pode ser a primeira tela
+    if (navigation.canGoBack()) navigation.goBack()
+    else leaveRegistration()
+  }
+
   const handleNext = () => {
     setPhotoUri(localUri)
     navigation.navigate('RegisterUsername')
@@ -88,7 +95,7 @@ export function RegisterPhotoScreen({ navigation }: AuthScreenProps<'RegisterPho
 
         {/* ── Header ── */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={12}>
+          <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={12}>
             <Text variant="h2" color={Colors.neutral.primary}>‹</Text>
           </TouchableOpacity>
           <KlotLogo size={40} />
