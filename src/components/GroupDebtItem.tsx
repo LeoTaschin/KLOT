@@ -25,6 +25,8 @@ export interface GroupExpense {
   date: string
   payer_name: string
   split_count: number
+  /** Parte do usuário logado, se ele participa. */
+  my_share: number | null
   direction: 'credit' | 'debt' | 'neutral'
 }
 
@@ -57,9 +59,13 @@ export function GroupDebtItem({ expense }: Props) {
   const firstName = expense.payer_name.split(' ')[0]
   const amountStr = `R$ ${expense.amount.toFixed(2).replace('.', ',')}`
   const dateStr = new Date(expense.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-  const perPerson = expense.split_count > 0
-    ? `R$ ${(expense.amount / expense.split_count).toFixed(2).replace('.', ',')} cada`
-    : null
+  const formatValue = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`
+  let splitLabel: string | null = null
+  if (expense.direction === 'debt' && expense.my_share !== null) {
+    splitLabel = `Sua parte: ${formatValue(expense.my_share)}`
+  } else if (expense.direction === 'credit' && expense.split_count > 0) {
+    splitLabel = `${expense.split_count} pessoa${expense.split_count > 1 ? 's' : ''} · ${formatValue(expense.amount / expense.split_count)} cada`
+  }
 
   return (
     <View style={styles.row}>
@@ -74,9 +80,9 @@ export function GroupDebtItem({ expense }: Props) {
         <Text variant="caption" color={Colors.neutral.secondary} numberOfLines={1}>
           Pago por {firstName}
         </Text>
-        {perPerson && (
+        {splitLabel && (
           <Text variant="caption" color={Colors.neutral.placeholder} numberOfLines={1}>
-            {expense.split_count} pessoa{expense.split_count > 1 ? 's' : ''} · {perPerson}
+            {splitLabel}
           </Text>
         )}
       </View>

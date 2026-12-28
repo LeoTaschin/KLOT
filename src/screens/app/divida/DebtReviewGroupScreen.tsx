@@ -19,6 +19,7 @@ import { notifyUser } from '../../../lib/notifications'
 import { showAlert } from '../../../lib/alert'
 import { supabase } from '../../../lib/supabase'
 import type { DebtStackParamList } from '../../../navigation/types'
+import { splitAmount } from '../../../utils/splitAmount'
 
 // ═══════════════════════════════════════════════════════════════════
 // TIPOS
@@ -72,6 +73,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<Category>('outro')
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [currentUserId, setCurrentUserId] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
 
@@ -85,12 +87,13 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
           .from('group_members')
           .select('profiles(id, name, username)')
           .eq('group_id', groupId)
-          .neq('user_id', user.id)  // exclui o usuário atual
 
         const fetched: GroupMember[] = (data ?? [])
           .map((r: any) => r.profiles)
           .filter(Boolean)
+          .sort((a: GroupMember, b: GroupMember) => Number(b.id === user.id) - Number(a.id === user.id))
 
+        setCurrentUserId(user.id)
         setMembers(fetched)
         // Seleciona todos por padrão
         setSelectedIds(new Set(fetched.map((m) => m.id)))
@@ -111,16 +114,22 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
     })
   }
 
-  // Cada membro selecionado recebe a divisão igualitária
+  // Quem paga também entra na divisão; os outros selecionados devem a parte deles
+  const shares = splitAmount(amount, Array.from(selectedIds), currentUserId)
   const perPerson = selectedIds.size > 0 ? Math.floor(amount / selectedIds.size) : 0
+  const debtorIds = Array.from(selectedIds).filter((id) => id !== currentUserId)
 
   const handleSave = async () => {
     if (!title.trim()) {
       showAlert('Atenção', 'Dê um nome para essa despesa.')
       return
     }
-    if (selectedIds.size === 0) {
-      showAlert('Atenção', 'Selecione ao menos um membro.')
+    if (debtorIds.length === 0) {
+      showAlert('Atenção', 'Selecione ao menos uma pessoa além de você.')
+      return
+    }
+    if (perPerson === 0) {
+      showAlert('Atenção', 'O valor é baixo demais para dividir entre essas pessoas.')
       return
     }
 
@@ -145,12 +154,12 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
 
       if (expenseError) throw expenseError
 
-      // 2. Cria um split para cada membro selecionado
-      const splits = Array.from(selectedIds).map((memberId) => ({
+      // 2. Cria um split para cada pessoa. O de quem pagou já nasce quitado.
+      const splits = Array.from(shares, ([memberId, share]) => ({
         expense_id: expense.id,
         user_id: memberId,
-        amount: perPerson / 100,
-        paid: false,
+        amount: share / 100,
+        paid: memberId === user.id,
       }))
 
       const { error: splitError } = await supabase
@@ -159,11 +168,11 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
 
       if (splitError) throw splitError
 
-      Array.from(selectedIds).forEach((memberId) =>
+      debtorIds.forEach((memberId) =>
         notifyUser(
           memberId,
           `Nova dívida em "${groupName}"`,
-          `Você deve ${formatBRL(perPerson)} — "${title.trim()}"`,
+          `Você deve ${formatBRL(shares.get(memberId) ?? 0)} — "${title.trim()}"`,
         )
       )
 
@@ -274,7 +283,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
           {members.length > 0 && (
             <View style={styles.field}>
               <Text variant="label" color={Colors.neutral.secondary} weight="600" style={styles.fieldLabel}>
-                Dividir com
+                Dividir entre
               </Text>
               <View style={styles.memberList}>
                 {members.map((m) => {
@@ -293,7 +302,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
                       </View>
                       <View style={styles.memberInfo}>
                         <Text variant="label" color={Colors.neutral.primary} weight="600">
-                          {m.name}
+                          {m.id === currentUserId ? 'Você' : m.name}
                         </Text>
                         <Text variant="caption" color={Colors.neutral.secondary}>
                           @{m.username}
@@ -301,7 +310,7 @@ export function DebtReviewGroupScreen({ navigation, route }: Props) {
                       </View>
                       {checked && (
                         <Text variant="caption" color={Colors.brand.primary} weight="600">
-                          {formatBRL(perPerson)}
+                          {formatBRL(shares.get(m.id) ?? 0)}
                         </Text>
                       )}
                     </TouchableOpacity>
