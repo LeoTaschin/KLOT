@@ -27,8 +27,7 @@ revoke all on table
   public.groups,
   public.group_members,
   public.expenses,
-  public.expense_splits,
-  public.notification_preferences
+  public.expense_splits
 from anon, public;
 
 commit;
