@@ -123,7 +123,7 @@ export function GroupDetailsScreen({ navigation, route }: Props) {
 
             supabase
               .from('expenses')
-              .select('id, title, category, amount, date, payer_id, profiles!payer_id(name), expense_splits!expense_id(user_id)')
+              .select('id, title, category, amount, date, payer_id, profiles!payer_id(name), expense_splits!expense_id(user_id, amount)')
               .eq('group_id', id)
               .order('date', { ascending: false }),
           ])
@@ -147,12 +147,12 @@ export function GroupDetailsScreen({ navigation, route }: Props) {
 
           setExpenses(
             (expensesRes.data ?? []).map((e: any): GroupExpense => {
-              const splits: string[] = Array.isArray(e.expense_splits)
-                ? e.expense_splits.map((s: any) => s.user_id)
-                : []
+              // O banco só mostra todas as partes a quem pagou; os outros veem a própria.
+              const splits: { user_id: string; amount: number }[] = e.expense_splits ?? []
+              const mySplit = splits.find((s) => s.user_id === user.id)
               const direction =
                 e.payer_id === user.id ? 'credit'
-                : splits.includes(user.id) ? 'debt'
+                : mySplit ? 'debt'
                 : 'neutral'
               return {
                 id: e.id,
@@ -162,6 +162,7 @@ export function GroupDetailsScreen({ navigation, route }: Props) {
                 date: e.date,
                 payer_name: e.profiles?.name ?? '',
                 split_count: splits.length,
+                my_share: mySplit ? Number(mySplit.amount) : null,
                 direction,
               }
             })
