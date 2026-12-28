@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { computeBalancesByPerson, computeFriendBalance, sumAmounts, toDebtDetails } from './friendBalance.ts'
+import { computeBalancesByPerson, computeFriendBalance, sumAmounts, sumBalances, toDebtDetails } from './friendBalance.ts'
 
 // Banco falso: cada despesa gera um split em aberto de `payer` para `debtor`.
 function ledger() {
@@ -145,4 +145,16 @@ test('pagamento de uma pessoa não abate dívida com outra', () => {
   )
   assert.equal(balances.get('bia').net, 0)
   assert.equal(balances.get('caio').toPay.total, 20)
+})
+
+test('totais somam o saldo líquido por pessoa, sem compensar entre pessoas', () => {
+  const db = ledger()
+  db.owes('ana', 'bia', 45.5)
+  db.owes('bia', 'ana', 70)
+  db.pays('bia', 'ana', 70)
+  db.owes('caio', 'ana', 100)
+  db.pays('caio', 'ana', 40)
+  const balances = [db.balance('ana', 'bia'), db.balance('ana', 'caio')]
+  assert.deepEqual(sumBalances(balances), { toCharge: 60, toPay: 45.5 })
+  assert.deepEqual(sumBalances([]), { toCharge: 0, toPay: 0 })
 })

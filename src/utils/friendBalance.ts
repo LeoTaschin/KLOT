@@ -139,6 +139,15 @@ export function computeBalancesByPerson(
   )
 }
 
+/** Totais a receber e a pagar, somando o saldo líquido de cada pessoa. */
+export function sumBalances(balances: Iterable<FriendBalance>): { toCharge: number; toPay: number } {
+  const all = [...balances]
+  return {
+    toCharge: sumAmounts(all.map((b) => ({ amount: b.toCharge.total }))),
+    toPay: sumAmounts(all.map((b) => ({ amount: b.toPay.total }))),
+  }
+}
+
 /** Linhas para as listas de dívidas. A soma delas é sempre o saldo líquido com a pessoa. */
 export function toDebtDetails(
   balance: FriendBalance,

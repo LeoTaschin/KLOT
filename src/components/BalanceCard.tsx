@@ -40,7 +40,8 @@ function formatBRL(value: number): string {
 
 function buildSlides(data: BalanceData): SlideData[] {
   const { theyOweMe, iOweThem } = data
-  const net = theyOweMe - iOweThem
+  // Em centavos: resíduo de ponto flutuante apareceria como "−R$ 0,00"
+  const net = Math.round((theyOweMe - iOweThem) * 100) / 100
   const isPositive = net >= 0
   const isZero = net === 0
 
