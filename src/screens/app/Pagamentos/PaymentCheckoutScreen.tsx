@@ -14,6 +14,7 @@ import { PaymentPixConfirm } from '../../../components/Alerts/PaymentPixConfirm'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { showAlert } from '../../../lib/alert'
 import { copyText } from '../../../lib/clipboard'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
@@ -122,20 +123,18 @@ export function PaymentPixScreen({ navigation, route }: Props) {
         .select('id')
         .single()
 
-      if (expenseError) {
-        console.error('[payment] erro ao criar registro:', expenseError)
-        return
-      }
+      if (expenseError) throw expenseError
 
-      if (expense) {
-        const { error: splitError } = await supabase
-          .from('expense_splits')
-          .insert({ expense_id: expense.id, user_id: friendId, amount, paid: false })
-        if (splitError) console.error('[payment] erro ao criar split:', splitError)
-      }
+      const { error: splitError } = await supabase
+        .from('expense_splits')
+        .insert({ expense_id: expense.id, user_id: friendId, amount, paid: false })
+      if (splitError) throw splitError
 
       setConfirmed(true)
       setTimeout(() => navigation.getParent()?.goBack(), 1400)
+    } catch (error) {
+      console.error('[payment] erro ao registrar pagamento:', error)
+      showAlert('Não foi possível registrar', 'Se você já fez o PIX, não pague de novo. Confira o saldo no KLOT antes de tentar registrar outra vez.')
     } finally {
       setConfirming(false)
     }

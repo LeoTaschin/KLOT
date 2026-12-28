@@ -13,6 +13,7 @@ import { SettingsSection } from '../../components/profile/SettingsSection'
 import { PixIcon, Text } from '../../components/ui'
 import { Colors, Spacing } from '../../constants/theme'
 import { showAlert } from '../../lib/alert'
+import { fetchPixKey } from '../../lib/profile'
 import { supabase } from '../../lib/supabase'
 import type { AppStackParamList } from '../../navigation/types'
 
@@ -23,7 +24,8 @@ import type { AppStackParamList } from '../../navigation/types'
 interface Profile {
   name: string
   username: string
-  pix_key: string | null
+  /** undefined quando não foi possível carregar */
+  pix_key: string | null | undefined
   avatar_url: string | null
 }
 
@@ -85,13 +87,15 @@ export function ProfileScreen() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data } = await supabase
-        .from('profiles')
-        .select('name, username, pix_key, avatar_url')
-        .eq('id', user.id)
-        .single()
+      const [{ data }, pixKey] = await Promise.all([
+        supabase.from('profiles').select('name, username, avatar_url').eq('id', user.id).single(),
+        fetchPixKey(user.id).catch((error) => {
+          console.error('[profile] erro ao carregar chave PIX:', error)
+          return undefined
+        }),
+      ])
 
-      setProfile(data)
+      setProfile(data && { ...data, pix_key: pixKey })
       setLoading(false)
     }
     load()
@@ -142,7 +146,7 @@ export function ProfileScreen() {
               icon={<PixIcon size={18} color={Colors.brand.primary} />}
               iconBg={Colors.brand.xlight}
               label="Chave PIX"
-              value={profile.pix_key ?? 'Não cadastrada'}
+              value={profile.pix_key === undefined ? '' : (profile.pix_key ?? 'Não cadastrada')}
               onPress={() => navigation.navigate('PixSettings')}
             />
             <SettingsItem

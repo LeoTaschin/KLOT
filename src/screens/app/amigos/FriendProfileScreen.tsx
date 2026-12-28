@@ -28,7 +28,6 @@ type Props = NativeStackScreenProps<AppStackParamList, 'FriendProfile'>
 
 interface FriendExtra {
   username: string
-  pixKey: string | null
 }
 
 interface PaymentRow {
@@ -151,7 +150,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
       const [profileRes, balance, myGroupsRes, friendGroupsRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('username, pix_key')
+          .select('username')
           .eq('id', friendId)
           .single(),
 
@@ -169,7 +168,7 @@ export function FriendProfileScreen({ navigation, route }: Props) {
       ])
 
       if (profileRes.data) {
-        setExtra({ username: profileRes.data.username, pixKey: profileRes.data.pix_key ?? null })
+        setExtra({ username: profileRes.data.username })
       }
 
       setNet(balance.net)

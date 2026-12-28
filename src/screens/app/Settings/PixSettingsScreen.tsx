@@ -18,6 +18,7 @@ import { Input } from '../../../components/ui/Input'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { showAlert } from '../../../lib/alert'
+import { fetchPixKey } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import { generatePixPayload } from '../../../utils/pixPayload'
 import type { AppStackParamList } from '../../../navigation/types'
@@ -83,19 +84,20 @@ export function PixSettingsScreen({ navigation }: Props) {
       if (!user) return
       setUserId(user.id)
 
-      const { data } = await supabase
-        .from('profiles')
-        .select('pix_key, name')
-        .eq('id', user.id)
-        .single()
+      const [{ data }, pixKey] = await Promise.all([
+        supabase.from('profiles').select('name').eq('id', user.id).single(),
+        fetchPixKey(user.id),
+      ])
 
-      if (data) {
-        setCurrentKey(data.pix_key ?? null)
-        setUserName(data.name ?? '')
-      }
+      setCurrentKey(pixKey)
+      setUserName(data?.name ?? '')
       setLoading(false)
     }
-    load()
+    load().catch((error) => {
+      console.error('[pix] erro ao carregar chave:', error)
+      showAlert('Erro', 'Não foi possível carregar sua chave PIX. Tente novamente.')
+      navigation.goBack()
+    })
   }, [])
 
   async function handleSave() {

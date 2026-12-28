@@ -18,6 +18,7 @@ import { CheckCircleIcon, ErrorCircleIcon, Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { showAlert } from '../../../lib/alert'
 import { uploadAvatar } from '../../../lib/avatar'
+import { saveNewProfile } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useRegisterStore } from '../../../store/useRegisterStore'
@@ -144,15 +145,14 @@ export function RegisterUsernameScreen({ navigation }: AuthScreenProps<'Register
         }
       }
 
-      const { error: profileError } = await supabase.from('profiles').upsert({
-        id: userId,
+      await saveNewProfile({
+        id: userId!,
         email,
         name,
         username: username.toLowerCase(),
         date_of_birth: isoDate,
         avatar_url: avatarUrl,
       })
-      if (profileError) throw profileError
 
       // Cadastro concluído — libera o onAuthStateChange e loga
       setInRegistrationFlow(false)

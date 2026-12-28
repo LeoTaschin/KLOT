@@ -15,6 +15,7 @@ import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
 import { fetchFriendBalance } from '../../../lib/friendBalance'
+import { fetchPixKey } from '../../../lib/profile'
 import { supabase } from '../../../lib/supabase'
 import type { PaymentStackParamList } from '../../../navigation/types'
 
@@ -96,14 +97,14 @@ export function PaymentSelectModeScreen({ navigation, route }: Props) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const [balance, pixRes] = await Promise.all([
+      const [balance, friendPixKey] = await Promise.all([
         fetchFriendBalance(user.id, friendId),
-        supabase.from('profiles').select('pix_key').eq('id', friendId).single(),
+        fetchPixKey(friendId),
       ])
 
       setTotalAll(balance.toPay.total)
       setAllSplitIds(balance.toPay.debts.map((d) => d.id))
-      setPixKey(pixRes.data?.pix_key ?? null)
+      setPixKey(friendPixKey)
     } catch (error) {
       console.error('[payment] erro ao carregar saldo:', error)
       setLoadError(true)
