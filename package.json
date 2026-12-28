@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
+    "test": "node --test \"src/**/*.test.mjs\"",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

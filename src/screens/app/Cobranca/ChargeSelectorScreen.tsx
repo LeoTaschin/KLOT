@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -10,9 +10,11 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Svg, { Path } from 'react-native-svg'
 
+import { LoadError } from '../../../components/LoadError'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { fetchFriendBalance } from '../../../lib/friendBalance'
 import { supabase } from '../../../lib/supabase'
 import type { ChargeStackParamList } from '../../../navigation/types'
 
@@ -80,26 +82,29 @@ export function ChargeSelectorScreen({ navigation, route }: Props) {
   const firstName = friendName.split(' ')[0]
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [totalTheyOwe, setTotalTheyOwe] = useState(0)
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
+    try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data } = await supabase
-        .from('expense_splits')
-        .select('amount, expenses!inner(payer_id, category)')
-        .eq('user_id', friendId)
-        .eq('paid', false)
-        .eq('expenses.payer_id', user.id)
-        .neq('expenses.category', 'pagamento')
-
-      setTotalTheyOwe((data ?? []).reduce((s: number, r: any) => s + Number(r.amount), 0))
+      const balance = await fetchFriendBalance(user.id, friendId)
+      setTotalTheyOwe(balance.toCharge.total)
+    } catch (error) {
+      console.error('[charge] erro ao carregar saldo:', error)
+      setLoadError(true)
+    } finally {
       setLoading(false)
     }
-    load()
   }, [friendId])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   const fmtBRL = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -121,6 +126,8 @@ export function ChargeSelectorScreen({ navigation, route }: Props) {
 
         {loading ? (
           <ActivityIndicator color={Colors.brand.primary} style={{ marginTop: Spacing.xl }} />
+        ) : loadError ? (
+          <LoadError message="Não foi possível carregar o saldo." onRetry={load} />
         ) : (
           <>
             {/* ── Centro: amigo + valor ── */}
@@ -167,29 +174,32 @@ export function ChargeSelectorScreen({ navigation, route }: Props) {
                 <ChevronIcon />
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.optionCard}
-                onPress={() => navigation.navigate('ChargeNotificationConfirm', {
-                  friendId,
-                  friendName,
-                  avatarUrl,
-                  amount: totalTheyOwe,
-                })}
-                activeOpacity={0.85}
-              >
-                <View style={styles.optionIconWrap}>
-                  <BellIcon />
-                </View>
-                <View style={styles.optionText}>
-                  <Text variant="label" color={Colors.neutral.primary} weight="700">
-                    Enviar notificação
-                  </Text>
-                  <Text variant="caption" color={Colors.neutral.secondary}>
-                    Notificar {firstName} sobre a dívida
-                  </Text>
-                </View>
-                <ChevronIcon />
-              </TouchableOpacity>
+              {/* Sem saldo a cobrar, a notificação avisaria de uma dívida que não existe */}
+              {totalTheyOwe > 0 && (
+                <TouchableOpacity
+                  style={styles.optionCard}
+                  onPress={() => navigation.navigate('ChargeNotificationConfirm', {
+                    friendId,
+                    friendName,
+                    avatarUrl,
+                    amount: totalTheyOwe,
+                  })}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.optionIconWrap}>
+                    <BellIcon />
+                  </View>
+                  <View style={styles.optionText}>
+                    <Text variant="label" color={Colors.neutral.primary} weight="700">
+                      Enviar notificação
+                    </Text>
+                    <Text variant="caption" color={Colors.neutral.secondary}>
+                      Notificar {firstName} sobre a dívida
+                    </Text>
+                  </View>
+                  <ChevronIcon />
+                </TouchableOpacity>
+              )}
             </View>
           </>
         )}

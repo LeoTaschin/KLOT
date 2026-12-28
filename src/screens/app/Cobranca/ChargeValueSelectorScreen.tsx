@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Animated,
   ScrollView,
@@ -10,11 +10,14 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Svg, { Path, Rect } from 'react-native-svg'
 
+import { LoadError } from '../../../components/LoadError'
 import { ScreenTransition } from '../../../components/ScreenTransition'
 import { Text } from '../../../components/ui'
 import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme'
+import { fetchFriendBalance } from '../../../lib/friendBalance'
 import { supabase } from '../../../lib/supabase'
 import type { ChargeStackParamList } from '../../../navigation/types'
+import { sumAmounts, type OutstandingSide } from '../../../utils/friendBalance'
 
 type Props = NativeStackScreenProps<ChargeStackParamList, 'ChargeValueSelector'>
 type Tab = 'dividas' | 'valor'
@@ -22,9 +25,17 @@ type Tab = 'dividas' | 'valor'
 interface DebtRow {
   id: string
   title: string
+  caption: string
   amount: number
-  date: string
 }
+
+// Linha do saldo que vem de pagamento a mais; não corresponde a um split.
+const OVERPAID_ID = 'overpaid'
+
+const EMPTY_SIDE: OutstandingSide = { total: 0, debts: [], overpaid: 0, hasDiscount: false }
+
+const fmtBRL = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 function BackIcon() {
   return (
@@ -66,37 +77,58 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
   const firstName = friendName.split(' ')[0]
 
   const [loading, setLoading] = useState(true)
-  const [debts, setDebts] = useState<DebtRow[]>([])
+  const [loadError, setLoadError] = useState(false)
+  const [outstanding, setOutstanding] = useState<OutstandingSide>(EMPTY_SIDE)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<Tab>('dividas')
   const [cents, setCents] = useState(0)
   const slideAnim = useRef(new Animated.Value(0)).current
 
-  useEffect(() => {
-    async function load() {
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
+    try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data } = await supabase
-        .from('expense_splits')
-        .select('id, amount, expenses!inner(title, date, payer_id, category)')
-        .eq('user_id', friendId)
-        .eq('paid', false)
-        .eq('expenses.payer_id', user.id)
-        .neq('expenses.category', 'pagamento')
-
-      const rows: DebtRow[] = (data ?? []).map((r: any) => ({
-        id: r.id,
-        title: r.expenses.title,
-        amount: Number(r.amount),
-        date: r.expenses.date,
-      }))
-      setDebts(rows)
-      setSelectedIds(new Set(rows.map((r) => r.id)))
+      const { toCharge } = await fetchFriendBalance(user.id, friendId)
+      setOutstanding(toCharge)
+      setSelectedIds(new Set([
+        ...toCharge.debts.map((d) => d.id),
+        ...(toCharge.overpaid > 0 ? [OVERPAID_ID] : []),
+      ]))
+    } catch (error) {
+      console.error('[charge] erro ao carregar saldo:', error)
+      setLoadError(true)
+    } finally {
       setLoading(false)
     }
-    load()
   }, [friendId])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  // Só o que falta de cada dívida: a soma das linhas é o saldo líquido
+  const debts: DebtRow[] = outstanding.debts.map((d) => {
+    const dateStr = new Date(d.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    return {
+      id: d.id,
+      title: d.title,
+      caption: d.amount < d.originalAmount
+        ? `${dateStr} · restante de ${fmtBRL(d.originalAmount)}`
+        : dateStr,
+      amount: d.amount,
+    }
+  })
+  if (outstanding.overpaid > 0) {
+    debts.push({
+      id: OVERPAID_ID,
+      title: 'Diferença a devolver',
+      caption: `Você pagou a mais para ${firstName}`,
+      amount: outstanding.overpaid,
+    })
+  }
 
   function switchTab(tab: Tab) {
     setActiveTab(tab)
@@ -133,18 +165,18 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
     setCents((prev) => Math.floor(prev / 10))
   }
 
-  const totalDebt = debts.reduce((s, d) => s + d.amount, 0)
-  const totalSelected = debts.filter((d) => selectedIds.has(d.id)).reduce((s, d) => s + d.amount, 0)
-  const continueDisabled = activeTab === 'dividas' ? selectedIds.size === 0 : cents === 0
-
-  const fmtBRL = (v: number) =>
-    v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  const totalSelected = sumAmounts(debts.filter((d) => selectedIds.has(d.id)))
+  // Valor livre pode passar do saldo (adiantamento), mas com aviso
+  const overBalance = !loading && cents / 100 > outstanding.total
+  // Sem o saldo carregado não dá para avisar que o valor passa do devido
+  const continueDisabled =
+    loading || loadError || (activeTab === 'dividas' ? selectedIds.size === 0 : cents === 0)
 
   const displayTotal = activeTab === 'dividas' ? totalSelected : cents / 100
 
   function handleContinue() {
     const amount = activeTab === 'dividas' ? totalSelected : cents / 100
-    const splitIds = activeTab === 'dividas' ? Array.from(selectedIds) : []
+    const splitIds = activeTab === 'dividas' ? Array.from(selectedIds).filter((id) => id !== OVERPAID_ID) : []
     navigation.navigate('ChargeQRCode', { friendId, friendName, amount, splitIds })
   }
 
@@ -200,7 +232,11 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
           </View>
 
           {/* ── Conteúdo ── */}
-          {activeTab === 'dividas' ? (
+          {loadError ? (
+            <View style={styles.flex}>
+              <LoadError message="Não foi possível carregar as dívidas." onRetry={load} />
+            </View>
+          ) : activeTab === 'dividas' ? (
             <ScrollView
               style={styles.flex}
               contentContainerStyle={styles.listContent}
@@ -224,9 +260,6 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
                   <View style={styles.listCard}>
                     {debts.map((debt, i) => {
                       const checked = selectedIds.has(debt.id)
-                      const dateStr = new Date(debt.date).toLocaleDateString('pt-BR', {
-                        day: '2-digit', month: 'short',
-                      })
                       return (
                         <React.Fragment key={debt.id}>
                           {i > 0 && <View style={styles.listDivider} />}
@@ -246,7 +279,7 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
                                 {debt.title}
                               </Text>
                               <Text variant="caption" color={Colors.neutral.secondary}>
-                                {dateStr}
+                                {debt.caption}
                               </Text>
                             </View>
                             <Text
@@ -261,6 +294,12 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
                       )
                     })}
                   </View>
+
+                  {outstanding.hasDiscount && (
+                    <Text variant="caption" color={Colors.neutral.secondary} style={styles.discountHint}>
+                      Os pagamentos de {firstName} e o que você deve já foram descontados, começando pelas dívidas mais antigas.
+                    </Text>
+                  )}
                 </>
               )}
             </ScrollView>
@@ -279,9 +318,16 @@ export function ChargeValueSelectorScreen({ navigation, route }: Props) {
                   {cents === 0 ? '0,00' : formatCents(cents)}
                 </Text>
               </View>
-              {totalDebt > 0 && (
+              {overBalance ? (
+                <Text variant="caption" color={Colors.status.debt} style={styles.debtHint}>
+                  {outstanding.total > 0
+                    ? `Acima do que ${firstName} te deve (${fmtBRL(outstanding.total)}).`
+                    : `${firstName} não te deve nada.`}
+                  {` ${fmtBRL(sumAmounts([{ amount: cents / 100 - outstanding.total }]))} vão ficar como dívida sua.`}
+                </Text>
+              ) : outstanding.total > 0 && (
                 <Text variant="caption" color={Colors.neutral.secondary} style={styles.debtHint}>
-                  {firstName} te deve {fmtBRL(totalDebt)}
+                  {firstName} te deve {fmtBRL(outstanding.total)}
                 </Text>
               )}
 
@@ -407,6 +453,7 @@ const styles = StyleSheet.create({
   },
   currencyLabel: { marginBottom: 8, fontSize: 20 },
   amountDisplay: { fontSize: 56, fontWeight: '700', lineHeight: 64, letterSpacing: -1 },
+  discountHint: { paddingHorizontal: 2 },
   debtHint: { textAlign: 'center', marginTop: -Spacing.sm },
   numpad: { flex: 1, gap: 4, justifyContent: 'center' },
   numpadRow: { flexDirection: 'row', gap: 4 },
